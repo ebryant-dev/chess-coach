@@ -49,12 +49,16 @@ A puzzle made from one of the learner's own Mistakes, scheduled with spaced repe
 _Avoid_: Exercise, quiz, puzzle (for these)
 
 **Lesson**:
-A short teaching unit on one Theme, generated when needed and then kept.
+A short teaching unit on one Theme: the idea, an example and practice positions. The Coach writes the words when needed; then it's kept.
 _Avoid_: Course, module
 
 **Arc**:
 The planned sequence of learning stages that Lessons follow, from piece safety to basic endgames.
 _Avoid_: Curriculum, syllabus
+
+**Known**:
+A Theme the learner has shown they can handle in a Lesson, so the Arc moves past it until it turns up in their Games again.
+_Avoid_: Mastered, completed
 
 ### Opponents
 

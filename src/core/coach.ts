@@ -1,8 +1,9 @@
 import { isMistake } from './classifier.ts';
-import { describePosition, lineToSan, tryMove } from './game.ts';
+import { describeLine, describePosition, lineToSan, tryMove } from './game.ts';
 import { rungLabel, rungOf } from './ladder.ts';
+import { ABOUT } from './lessons.ts';
 import { THEMES } from './types.ts';
-import type { Arrow, Candidate, Claim, Colour, Confidence, Explanation, Ply, ReviewedMove, Score, Theme } from './types.ts';
+import type { Arrow, Candidate, Claim, Colour, Confidence, Explanation, Lesson, Ply, Position, ReviewedMove, Score, Teaching, Theme } from './types.ts';
 
 /** The only seam to an AI model. Swap this to change models. */
 export interface CoachProvider {
@@ -63,6 +64,21 @@ export function practiceFacts(v: PracticeView): EngineFact[] {
   }
   if (v.options.length) texts.push(`Every move the learner can play now, best first, each with the play the engine expects next: ${optionList(v.fen, v.options)}.`);
   return texts.map((text, i) => ({ id: `F${i + 1}`, text }));
+}
+
+/** What's verified about a Lesson's positions, grouped so the Coach can tell them apart. */
+export function lessonFacts(l: Lesson, own?: ReviewedMove): { groups: { name: string; facts: EngineFact[] }[]; all: EngineFact[] } {
+  const all: EngineFact[] = [];
+  const group = (name: string, texts: string[]) => ({ name, facts: texts.map((text) => { const f = { id: `F${all.length + 1}`, text }; all.push(f); return f; }) });
+  const about = (p: Position) => [describePosition(p.fen), `Before the answer: ${scoreText(p.score)}.`, ...describeLine(p.fen, p.line)];
+  return {
+    groups: [
+      ...(own ? [group("The learner's own Mistake", [`Before the learner's move: ${describePosition(own.fenBefore)}`, ...engineFacts(own).map((f) => f.text)])] : []),
+      group('Example', about(l.example)),
+      ...l.practice.map((p, i) => group(`Practice ${i + 1}`, about(p))),
+    ],
+    all,
+  };
 }
 
 const RULES = `You are the Coach in a chess-learning app. The learner is a beginner working on basic tactics.
@@ -161,6 +177,41 @@ export class Coach {
     return this.answer(engineFacts(m), `Position before the move (FEN): ${m.fenBefore}
 Position after the move (FEN): ${m.fenAfter}
 You already told the learner: ${said.claims.map((c) => c.text).join(' ')}`, question, signal);
+  }
+
+  /** Writes the teaching for a Lesson. The positions and their answers are already fixed and verified. */
+  async lesson(l: Lesson, own: ReviewedMove | undefined, who: LearnerProfile, signal?: AbortSignal): Promise<Teaching> {
+    const { groups, all } = lessonFacts(l, own);
+    const raw = await this.provider.json(`${RULES}
+
+Write a short Lesson on one Theme: ${l.theme}. ${ABOUT[l.theme]}
+Learner: ${who.level}${who.topThemes.length ? `; often struggles with: ${who.topThemes.join(', ')}` : ''}
+The learner reads the idea, ${own ? 'sees their own Mistake, ' : ''}watches one example, then solves ${l.practice.length} practice positions. The positions and answers are fixed. Teach them; don't suggest others.
+
+${groups.map((g) => `${g.name}\n${g.facts.map((f) => `${f.id}: ${f.text}`).join('\n')}`).join('\n\n')}
+
+Reply with only this JSON object:
+{
+  "title": "2 to 6 words naming the skill, sentence case",
+  "idea": ["2 or 3 short sentences: what the Theme is, how to spot it, and a question to ask yourself every move. General advice only, nothing about the positions above"],
+  "mine": ${own ? '[claims, 1 or 2: how this Theme showed up in the learner\'s own move, and what would have been better]' : '[]'},
+  "example": [claims, 1 to 3: why the example's answer works],
+  "positions": [${l.practice.map((_, i) => `{"hint": "for Practice ${i + 1}: one question or nudge that points at the right part of the board without naming the move, its piece or its square", "why": [claims, 1 or 2: why its answer works]}`).join(', ')}],
+  "recap": "one sentence to remember; general advice"
+}
+Each claim is {"text": "one sentence", "confidence": "Certain|Likely|Guessing", "fact": "F1 or null"}. Refer to the learner as "you" and to their opponent as "your opponent".`, signal);
+    if (!isObj(raw)) throw { code: 'invalid_json', message: 'The Coach sent an unreadable Lesson.' };
+    const list = Array.isArray(raw.positions) ? raw.positions : [];
+    const teaching: Teaching = {
+      title: str(raw.title, 80), recap: str(raw.recap),
+      idea: (Array.isArray(raw.idea) ? raw.idea : [raw.idea]).map((t) => str(t)).filter(Boolean).slice(0, 4),
+      mine: own ? parseClaims(raw.mine, all) : [], example: parseClaims(raw.example, all),
+      positions: l.practice.map((_, i) => (isObj(list[i]) ? { hint: str(list[i].hint), why: parseClaims(list[i].why, all) } : { hint: '', why: [] })),
+    };
+    if (!teaching.title || !teaching.idea.length || !teaching.example.length || teaching.positions.some((p) => !p.why.length)) {
+      throw { code: 'invalid_json', message: 'The Coach sent an incomplete Lesson.' };
+    }
+    return teaching;
   }
 
   /** A question during a Practice game, about the position or the last few moves. */

@@ -102,6 +102,42 @@ export interface Explanation {
   theme?: Theme;
 }
 
+/** A position with one verified answer, for Lessons. */
+export interface Position {
+  id: string;
+  fen: string;
+  /** The opponent's move that led here, in UCI. */
+  last?: string;
+  /** The answer: the learner's moves and the replies, in UCI. */
+  line: string[];
+  rating: number;
+  score: Score;
+}
+
+/** The Coach's teaching for a Lesson. Absent when the learner only checked what they know. */
+export interface Teaching {
+  title: string;
+  idea: string[];
+  /** About the learner's own Mistake, when there is one. */
+  mine: Claim[];
+  example: Claim[];
+  positions: { hint: string; why: Claim[] }[];
+  recap: string;
+}
+
+export interface Lesson {
+  id: string;
+  theme: Theme;
+  /** The learner's own Mistake that opens the Lesson. */
+  mistakeId?: string;
+  example: Position;
+  practice: Position[];
+  teaching?: Teaching;
+  createdAt: number;
+  /** Every time through: how many practice positions were solved at the first try. */
+  runs: { at: number; solved: number }[];
+}
+
 export interface Settings {
   lichessName?: string;
   rung?: number;

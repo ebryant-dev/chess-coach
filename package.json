@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "calibrate": "node tools/calibrate.ts"
+    "calibrate": "node tools/calibrate.ts",
+    "positions": "node tools/positions.ts"
   },
   "dependencies": {
     "chess.js": "1.4.0"

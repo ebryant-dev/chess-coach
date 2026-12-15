@@ -1,6 +1,6 @@
 # 0001: Ship Stockfish as the artifact's own files
 
-Status: accepted 2026-12-14; still to be confirmed on iPhone
+Status: accepted 2026-12-14; confirmed on Bryant's iPhone the same day
 
 Artifacts block `fetch` to other hosts, CDNs included, and Stockfish fetches its `.wasm`. So the build ships `stockfish-19-lite-single.js` and `.wasm` (1.9 MB) beside the page, and starts them in a Web Worker.
 

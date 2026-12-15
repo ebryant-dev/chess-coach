@@ -1,4 +1,4 @@
-import type { Drill, Explanation, Game, Mistake, Review, Settings } from './types.ts';
+import type { Drill, Explanation, Game, Lesson, Mistake, Review, Settings } from './types.ts';
 
 export interface Collections {
   games: Game;
@@ -6,6 +6,7 @@ export interface Collections {
   mistakes: Mistake;
   drills: Drill;
   explanations: Explanation;
+  lessons: Lesson;
   settings: Settings & { id: string };
 }
 export type Name = keyof Collections;

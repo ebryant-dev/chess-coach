@@ -38,6 +38,36 @@ export function describePosition(fen: string): string {
   return `White: ${list('w')}. Black: ${list('b')}. ${chess.turn() === 'w' ? 'White' : 'Black'} to move.`;
 }
 
+const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const standsOn = (chess: Chess) => chess.board().flat().filter((p) => p !== null);
+
+/** A line told in words, with what each of the mover's moves attacks and what the line wins. All of it read off the board. */
+export function describeLine(fen: string, line: string[]): string[] {
+  const chess = new Chess(fen), side = chess.turn(), them = side === 'w' ? 'b' : 'w';
+  const name = (c: Colour) => (c === 'w' ? 'White' : 'Black');
+  const balance = () => standsOn(chess).reduce((n, p) => n + (p.color === side ? 1 : -1) * VALUE[p.type], 0);
+  const targets = () => standsOn(chess).filter((p) => p.color === them);
+  const free = targets().filter((p) => p.type !== 'k' && chess.attackers(p.square, side).length && !chess.attackers(p.square, them).length);
+  const start = balance(), out: string[] = [], moves: string[] = [];
+  for (const [i, uci] of line.entries()) {
+    const m = applyUci(chess, uci);
+    moves.push(`${name(m.color)} ${i % 2 ? 'replies' : 'plays'} ${m.san}${m.captured ? `, capturing the ${PIECES[m.captured]} on ${m.isEnPassant() ? `${m.to[0]}${m.from[1]}` : m.to}` : ''}`);
+    if (i % 2) continue;
+    // A defended pawn is rarely the point of a move.
+    const hit = targets().filter((p) => chess.attackers(p.square, side).includes(m.to) && (p.type !== 'p' || !chess.attackers(p.square, them).length));
+    if (hit.length) out.push(`After ${m.san}, the ${PIECES[m.promotion ?? m.piece]} on ${m.to} attacks: ${hit.map((p) => `the ${PIECES[p.type]} on ${p.square}${p.type === 'k' ? '' : chess.attackers(p.square, them).length ? ' (defended)' : ' (undefended)'}`).join(', ')}.`);
+  }
+  const won = balance() - start, end = line.at(-1)!.slice(2, 4);
+  const back = chess.moves({ verbose: true }).filter((m) => m.to === end && m.captured).sort((a, b) => VALUE[a.piece] - VALUE[b.piece])[0];
+  const net = back ? won - VALUE[back.captured!] : won, pawns = (n: number) => `about ${n} pawn${n > 1 ? 's' : ''}`;
+  return [
+    `The answer: ${moves.join('; ')}.`,
+    free.length ? `Before the answer, ${name(side)} attacks these undefended pieces: ${free.map((p) => `${PIECES[p.type]} on ${p.square}`).join(', ')}.` : '',
+    ...out,
+    chess.isCheckmate() ? `The line ends in checkmate. ${name(side)} wins.` : won > 0 ? `By the end of the line ${name(side)} has won material worth ${pawns(won)}.${back ? ` ${name(them)} can then take back with ${back.san}${net > 0 ? `, which leaves ${name(side)} ahead by ${pawns(net)} from the line` : ''}.` : ''}` : '',
+  ].filter(Boolean);
+}
+
 /** The score of a finished position, or null while play continues. */
 export function finalScore(fen: string): Score | null {
   const chess = new Chess(fen);

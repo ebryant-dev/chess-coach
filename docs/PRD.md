@@ -18,7 +18,7 @@ v1 is a Claude artifact used on my iPhone (and on desktop when convenient). A na
 
 ### Milestones
 
-- **v1.0 (definition of done):** On my iPhone I play a rated ladder game or paste in a Lichess game. I get a Review where every Mistake and every Best or Good move has an Explanation, and my blunders appear as Drills.
+- **v1.0 (definition of done):** On my iPhone I play a rated ladder game or paste in a Lichess game. I get a Review where every Mistake and every Best or Good move has an Explanation, and my blunders appear as Drills. **Done:** Bryant confirmed it on his iPhone, 2026-12-14.
 - **v1.1:** I can talk to the Coach during a game (that game becomes unrated), and Lessons tied to my top Themes are available.
 - **Later:** a native iOS app with Lichess import by username, a choice of AI model (including open-weight models), voice, and accounts for public release.
 
@@ -120,7 +120,7 @@ v1 is a Claude artifact used on my iPhone (and on desktop when convenient). A na
 
 ### Modules
 1. **Game model:** legal moves, PGN parsing and writing, positions, game metadata. Built on chess.js. Interface: create game, make move (rejects illegal moves), import PGN, export PGN, list positions.
-2. **Engine:** Stockfish compiled to WebAssembly, run in a Web Worker. Interface: analyse(position, depth or time) → evaluation, best line, top N moves; play(position, rung) → move. Quick mode is about 1 s per move; deep mode on request. Stockfish ships as the artifact's own files, because artifacts block `fetch` to CDNs, which its `.wasm` needs [Certain]; see `docs/adr/0001-engine-as-own-files.md`. **Spike:** confirm it runs in the artifact on Bryant's iPhone. [Likely] If it doesn't, stop and decide with Bryant before any workaround.
+2. **Engine:** Stockfish compiled to WebAssembly, run in a Web Worker. Interface: analyse(position, depth or time) → evaluation, best line, top N moves; play(position, rung) → move. Quick mode is about 1 s per move; deep mode on request. Stockfish ships as the artifact's own files, because artifacts block `fetch` to CDNs, which its `.wasm` needs [Certain]; see `docs/adr/0001-engine-as-own-files.md`. It runs in the artifact on Bryant's iPhone [Certain: confirmed 2026-12-14].
 3. **Ladder:** Rungs and their settings. Rungs below 1320 (~400 to ~1200, marked as estimates) use Stockfish's weakest setting mixed with random legal moves; see `docs/adr/0002-low-rungs.md`. Skill level alone can't do this: its lowest level is the same as a 1320 rating limit. Rungs from 1320 up use the rating-limit setting. [Certain: 1320 is the floor in the bundled version] Promotion is suggested after a run of wins.
 4. **Classifier:** turns two evaluations into a move classification. Uses Lichess's scale (Inaccuracy, Mistake, Blunder, based on the drop in winning chances), with Best (the engine's top move) and Good (no meaningful drop) added for positive reinforcement. Thresholds live in one configuration object. [Certain: formula and cutoffs read from Lichess's source, 2026-12-14]
 5. **Reviewer:** runs Engine and Classifier over a Game and produces a Review: per-move classification, evaluation series, Mistake list, candidate Drills.
@@ -135,7 +135,7 @@ v1 is a Claude artifact used on my iPhone (and on desktop when convenient). A na
 7. **Themes:** a fixed starting list (hanging piece, missed capture, fork, pin, skewer, discovered attack, back-rank weakness, unsafe king, trapped piece, missed mate, bad trade, poor development), tagged by the Coach and editable by the learner. Stored per Mistake.
 8. **Drills:** each Drill is built from one Mistake position. Uses an SM-2-style spaced-repetition schedule. A move passes if the engine rates it within a set margin of the best move. Drills are due by calendar day. Any Drill can be practiced at any time; practice outside the schedule doesn't change it.
 9. **Ratings:** (a) ladder rating: standard Elo from rated ladder games against the Rungs' nominal ratings; (b) Lichess rating: recorded when a game is imported, shown as a trend; (c) accuracy estimate: average winning-chance loss mapped to an estimated rating per Game, labeled rough. A Game is **Rated** only if it was played on the ladder with no takebacks and no Coach use.
-10. **Lessons and Arc (v1.1):** the Arc is a planned sequence of stages; individual Lessons are generated when needed for the learner's weakest Theme at their current stage, then saved. Starting Arc:
+10. **Lessons and Arc (v1.1):** the Arc is a planned sequence of stages; individual Lessons are generated when needed for the learner's weakest Theme at their current stage, then saved. A Lesson has the idea, the learner's own Mistake, one example and four practice positions. The positions are verified ahead of time and only the words come from the Coach; see `docs/adr/0003-lesson-positions.md`. A Theme counts as known after 3 of 4 first-try answers, or 4 of 4 when skipping the teaching, counting only the first time through each set of positions, and comes back after three new Mistakes. Stages 5 and 6 wait until they have Themes. Starting Arc:
     1. Piece safety: counting attackers and defenders, hanging pieces
     2. Basic tactics: forks, pins, skewers, discovered attacks
     3. Checkmate patterns: back rank, mates with queen and rook
@@ -176,5 +176,5 @@ v1 is a Claude artifact used on my iPhone (and on desktop when convenient). A na
 
 - **License:** GPL-3, required because the app bundles Stockfish. The repo is public.
 - **Duolingo replacement** is the main motivation, which is why Lessons come right after v1.0 rather than "later".
-- **Risks:** (1) Stockfish WASM may not run inside the artifact on iPhone; untested until Bryant opens it. (2) The artifact's Claude calls run on Bryant's Claude plan; heavy use may hit plan limits [Likely]. (3) Free Coach reasoning can be wrong about chess; the confidence tags are the guard, so the tagging rule must be enforced in the Coach's prompt and checked in tests.
+- **Risks:** (1) Resolved: Stockfish runs inside the artifact on iPhone. (2) The artifact's Claude calls run on Bryant's Claude plan; heavy use may hit plan limits [Likely]. (3) Free Coach reasoning can be wrong about chess; the confidence tags are the guard, so the tagging rule must be enforced in the Coach's prompt and checked in tests.
 - **Decisions from the grilling session:** paste-in PGN instead of username import in the artifact; two milestones (v1.0 core loop, v1.1 mid-game coaching and Lessons); Coach use makes a game unrated; Lichess's classification scale plus Best and Good, instead of Chess.com's names; Rungs below 1320 (first planned as skill levels, changed by ADR 0002).

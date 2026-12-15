@@ -1,14 +1,15 @@
 import { Coach } from '../core/coach.ts';
+import { planLesson } from '../core/lessons.ts';
 import { analysePosition, recheck, reviewGame } from '../core/reviewer.ts';
 import type { Collections, Name, Store } from '../core/store.ts';
 import { themeStats } from '../core/themes.ts';
-import type { Engine, Game, ReviewedMove, Settings, Theme } from '../core/types.ts';
+import type { Engine, Game, Lesson, ReviewedMove, Settings, Theme } from '../core/types.ts';
 
 type Data = { [N in Exclude<Name, 'settings'>]: Map<string, Collections[N]> };
 
 /** Everything the screens share: saved data, the Engine and the Coach. */
 export class App {
-  data: Data = { games: new Map(), reviews: new Map(), mistakes: new Map(), drills: new Map(), explanations: new Map() };
+  data: Data = { games: new Map(), reviews: new Map(), mistakes: new Map(), drills: new Map(), explanations: new Map(), lessons: new Map() };
   settings: Settings = {};
   coach: Coach | null = null;
   notify: (message: string) => void = () => {};
@@ -57,6 +58,28 @@ export class App {
   }
   private remove(name: 'mistakes' | 'drills', id: string) {
     if (this.data[name].delete(id)) this.store.remove(name, id).catch(() => this.notify("That didn't save. Check your connection."));
+  }
+
+  /** A new Lesson without its teaching: the positions alone. */
+  planLesson(theme: Theme): Lesson { return planLesson(theme, [...this.data.lessons.values()], [...this.data.mistakes.values()], Date.now()); }
+
+  private writing = new Map<Theme, Promise<Lesson>>();
+  /** Has the Coach write a Lesson and saves it. Asking again while it's being written waits for the same one. */
+  writeLesson(theme: Theme): Promise<Lesson> {
+    let p = this.writing.get(theme);
+    if (!p) {
+      p = (async () => {
+        const plan = this.planLesson(theme), own = plan.mistakeId ? this.data.mistakes.get(plan.mistakeId) : undefined;
+        const teaching = await this.coach!.lesson(plan, own && this.data.reviews.get(own.gameId)?.moves[own.ply - 1], this.profile);
+        const lesson = { ...plan, teaching };
+        this.save('lessons', lesson);
+        return lesson;
+      })();
+      this.writing.set(theme, p);
+      const done = () => { this.writing.delete(theme); };
+      p.then(done, done);
+    }
+    return p;
   }
 
   setTheme(id: string, theme: Theme, byLearner: boolean) {

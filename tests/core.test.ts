@@ -2,14 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { classify, moveAccuracy, winningChances } from '../src/core/classifier.ts';
 import { Coach, engineFacts, parseClaims, practiceFacts, type PracticeView } from '../src/core/coach.ts';
 import { DAY, drillFrom, dueDrills, isDue, passes, schedule } from '../src/core/drills.ts';
-import { START_FEN, LiveGame, asSide, importPgn, pliesOf, tryMove } from '../src/core/game.ts';
+import { START_FEN, LiveGame, asSide, describeLine, importPgn, lineToSan, pliesOf, tryMove } from '../src/core/game.ts';
 import { indexFor, indexMoves, readNotation } from '../src/core/notation.ts';
 import { promotion } from '../src/core/ladder.ts';
 import { eloAfter, ladderRating } from '../src/core/ratings.ts';
 import { recheck, reviewGame } from '../src/core/reviewer.ts';
 import { themeStats } from '../src/core/themes.ts';
 import { UciEngine, parseSearch } from '../src/core/uci.ts';
-import type { Analysis, Classification, Game, Mistake, ReviewedMove, Score } from '../src/core/types.ts';
+import { ARC, answers, nextTheme, planLesson, standing } from '../src/core/lessons.ts';
+import POSITIONS from '../src/core/positions.json' with { type: 'json' };
+import { THEMES } from '../src/core/types.ts';
+import type { Analysis, Classification, Game, Lesson, Mistake, Position, ReviewedMove, Score, Teaching, Theme } from '../src/core/types.ts';
 
 const game = (over: Partial<Game> = {}): Game => ({
   id: 'g', source: 'ladder', pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#', colour: 'b', result: '1-0',
@@ -342,5 +345,86 @@ describe('Engine protocol', () => {
     const e = new UciEngine({ send: () => {}, onLine: () => {}, onError: (l) => { boom = l; } });
     const p = e.analyse(START_FEN); boom('blocked');
     await expect(p).rejects.toThrow('blocked');
+  });
+});
+
+describe('Lessons', () => {
+  const NOW = 1_800_000_000_000;
+  const teaching: Teaching = { title: 't', idea: ['i'], mine: [], example: [], positions: [], recap: 'r' };
+  const lesson = (theme: Theme, solved: number[], over: Partial<Lesson> = {}): Lesson => ({ ...planLesson(theme, [], [], NOW), teaching, runs: solved.map((s) => ({ at: NOW, solved: s })), ...over });
+  const slip = (id: string, theme: Theme, createdAt = NOW, classification: Classification = 'blunder'): Mistake => ({ id, gameId: 'g', ply: 1, classification, theme, createdAt });
+
+  it('covers every Theme once in the Arc', () => expect(ARC.flatMap((s) => s.themes).sort()).toEqual([...THEMES].sort()));
+  it('has legal, distinct positions for every Theme', () => {
+    for (const t of THEMES) {
+      const list = (POSITIONS as unknown as Record<Theme, Position[]>)[t];
+      expect(list.length, t).toBeGreaterThanOrEqual(15);
+      for (const p of list) expect(lineToSan(p.fen, p.line, 99), p.id).toHaveLength(p.line.length);
+    }
+    const ids = Object.values(POSITIONS).flat().map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('knows a Theme after 3 of 4, or 4 of 4 when skipping ahead', () => {
+    expect(standing('fork', [], [])).toBe('new');
+    expect(standing('fork', [lesson('fork', [])], [])).toBe('started');
+    expect(standing('fork', [lesson('fork', [2])], [])).toBe('learning');
+    expect(standing('fork', [lesson('fork', [2, 4])], []), 'a replay').toBe('learning');
+    expect(standing('fork', [lesson('fork', [2]), lesson('fork', [3])], [])).toBe('known');
+    expect(standing('fork', [lesson('fork', [3], { teaching: undefined })], [])).toBe('learning');
+    expect(standing('fork', [lesson('fork', [4], { teaching: undefined })], [])).toBe('known');
+  });
+  it('brings a known Theme back after three new Mistakes', () => {
+    const since = [1, 2, 3].map((i) => slip(`m${i}`, 'fork', NOW + i));
+    expect(standing('fork', [lesson('fork', [4])], since.slice(1))).toBe('known');
+    expect(standing('fork', [lesson('fork', [4])], since)).toBe('learning');
+  });
+  it("picks the weakest Theme in the first unfinished stage, not a later stage's", () => {
+    const slips = [slip('a', 'fork'), slip('b', 'fork'), slip('c', 'bad trade')];
+    expect(nextTheme([], slips, themeStats(slips, NOW))).toBe('bad trade');
+    const done = ARC[0].themes.map((t) => lesson(t, [4]));
+    expect(nextTheme(done, slips, themeStats(slips, NOW))).toBe('fork');
+    expect(nextTheme(THEMES.map((t) => lesson(t, [4])), [], [])).toBeNull();
+  });
+  it('uses new positions each time, and opens with the worst Mistake not shown yet', () => {
+    const slips = [slip('small', 'pin', NOW, 'inaccuracy'), slip('big', 'pin', NOW - 5)];
+    const first = planLesson('pin', [], slips, NOW), second = planLesson('pin', [first], slips, NOW + 1);
+    expect([first.mistakeId, second.mistakeId]).toEqual(['big', 'small']);
+    const ids = [first, second].flatMap((l) => [l.example, ...l.practice]).map((p) => p.id);
+    expect(new Set(ids).size).toBe(10);
+  });
+  it('accepts an equal move, but nothing less than mate when there is a mate', () => {
+    expect(answers({ cp: 300 }, { cp: 290 }, 'w')).toBe(true);
+    expect(answers({ cp: 300 }, { cp: 50 }, 'w')).toBe(false);
+    expect(answers({ mate: 1 }, { cp: 1500 }, 'w')).toBe(false);
+    expect(answers({ mate: -2 }, { won: 'b' }, 'b')).toBe(true);
+  });
+  it('reads a fork and what it wins off the board', () => {
+    const text = describeLine('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1', ['d5c7', 'e8d7', 'c7a8']).join('\n');
+    expect(text).toContain('the knight on c7 attacks: the rook on a8 (undefended), the king on e8');
+    expect(text).toContain('White plays Nxa8, capturing the rook on a8');
+    expect(text).toContain('won material worth about 5 pawns');
+  });
+
+  it('counts a piece that can be taken back', () => {
+    const text = describeLine('2r3k1/3r4/8/8/N7/8/8/4K3 w - - 0 1', ['a4b6', 'd7c7', 'b6c8']).join('\n');
+    expect(text).toContain('Black can then take back with Rxc8, which leaves White ahead by about 2 pawns');
+  });
+
+  const reply = (l: Lesson) => ({
+    title: 'Win a piece', idea: ['Look first.'], recap: 'Look.', mine: [{ text: 'x', confidence: 'Certain', fact: 'F1' }],
+    example: [{ text: 'y', confidence: 'Certain', fact: 'F2' }, { text: 'z', confidence: 'Certain', fact: 'F999' }],
+    positions: l.practice.map(() => ({ hint: 'Look left.', why: [{ text: 'w' }] })),
+  });
+  it('gives the Coach every answer and keeps its claims tagged', async () => {
+    const plan = planLesson('fork', [], [], NOW), json = vi.fn(async (_: string) => reply(plan) as unknown);
+    const t = await new Coach({ json }).lesson(plan, undefined, { level: 'beginner', topThemes: [] });
+    expect(t.example.map((c) => c.confidence)).toEqual(['Certain', 'Likely']);
+    expect(t.positions[3].why[0].confidence).toBe('Guessing');
+    expect(t.mine).toEqual([]);
+    for (const p of [plan.example, ...plan.practice]) expect(json.mock.calls[0][0]).toContain(lineToSan(p.fen, p.line)[0]);
+  });
+  it('rejects a Lesson with a position left out', async () => {
+    const plan = planLesson('fork', [], [], NOW), short = { ...reply(plan), positions: reply(plan).positions.slice(1) };
+    await expect(new Coach({ json: async () => short }).lesson(plan, undefined, { level: '', topThemes: [] })).rejects.toMatchObject({ code: 'invalid_json' });
   });
 });

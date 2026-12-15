@@ -10,9 +10,9 @@ const ERRORS: Record<string, string> = {
   session_expired: 'Sign in to Claude again, then retry.',
   invalid_json: "The Coach's answer came back garbled. Try again.",
 };
-const errorText = (e: unknown) => ERRORS[(e as { code?: string })?.code ?? ''] ?? "The Coach couldn't answer. Try again.";
+export const errorText = (e: unknown) => ERRORS[(e as { code?: string })?.code ?? ''] ?? "The Coach couldn't answer. Try again.";
 
-const claimList = (claims: Claim[], index: MoveIndex, onTap: (s: Shown) => void) => h('ul', { class: 'claims' }, ...claims.map((c) =>
+export const claimList = (claims: Claim[], index: MoveIndex, onTap: (s: Shown) => void) => h('ul', { class: 'claims' }, ...claims.map((c) =>
   h('li', {}, h('span', { class: `tag ${c.confidence.toLowerCase()}` }, c.confidence), ' ', notated(c.text, index, onTap))));
 
 /** A question box that keeps its answers above it. */

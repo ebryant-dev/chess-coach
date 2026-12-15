@@ -13,6 +13,8 @@ import { Board } from './board.ts';
 import { coachPanel } from './coachPanel.ts';
 import { indexMoves } from '../core/notation.ts';
 import { h, notated } from './dom.ts';
+import { arcScreen, lessonScreen, lessonTheme, upNext, writingScreen, type LessonNav } from './lessonScreens.ts';
+import { unfinished } from '../core/lessons.ts';
 import { newGame, playScreen, practiceGame } from './playScreen.ts';
 import { MARK, reviewScreen } from './reviewScreen.ts';
 
@@ -20,14 +22,14 @@ const main = document.getElementById('app')!, nav = document.getElementById('nav
 let leaving = new AbortController();
 let app: App;
 
-type Tab = 'home' | 'games' | 'drills';
+type Tab = 'home' | 'lessons' | 'drills' | 'games';
 /** Swaps the screen and cancels whatever the old one was doing. */
 function show(tab: Tab | null, make: (signal: AbortSignal) => HTMLElement) {
   leaving.abort();
   leaving = new AbortController();
   main.replaceChildren(make(leaving.signal));
   main.scrollTop = 0;
-  const tabs: [Tab, string, () => void][] = [['home', 'Home', home], ['games', 'Games', games], ['drills', 'Drills', () => drills()]];
+  const tabs: [Tab, string, () => void][] = [['home', 'Home', home], ['lessons', 'Lessons', () => lessonNav.arc()], ['drills', 'Drills', () => drills()], ['games', 'Games', games]];
   nav.replaceChildren(...tabs.map(([id, label, go]) => h('button', { type: 'button', 'aria-current': id === tab ? 'page' : undefined, onclick: go }, label)));
 }
 
@@ -41,6 +43,18 @@ function notify(message: string) {
 const openReview = (g: Game, ply?: number) => show(null, (s) => reviewScreen(app, g, s, ply));
 const openPlay = (g: Game) => show(null, (s) => playScreen(app, g, s, (end) => (end.pgn ? openReview(end) : home())));
 
+const lessonNav: LessonNav = {
+  arc: () => show('lessons', () => arcScreen(app, lessonNav)),
+  theme: (t) => show('lessons', () => lessonTheme(app, t, lessonNav)),
+  start: (t) => {
+    const ready = unfinished(t, [...app.data.lessons.values()]);
+    if (ready) lessonNav.open(ready); else show('lessons', (s) => writingScreen(app, t, s, lessonNav));
+  },
+  check: (t) => lessonNav.open(app.planLesson(t)),
+  open: (l) => show('lessons', (s) => lessonScreen(app, l, s, lessonNav)),
+  drills: (t) => drills(t),
+};
+
 function home() {
   show('home', () => {
     const all = app.games, open = all.find((g) => g.source === 'ladder' && g.result === '*');
@@ -50,6 +64,7 @@ function home() {
     const side = h('select', { id: 'side' }, h('option', { value: 'random' }, 'Random'), h('option', { value: 'w' }, 'White'), h('option', { value: 'b' }, 'Black'));
     const begin = () => openPlay(newGame(app, Number(rung.value), side.value === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (side.value as Colour)));
     const ladder = ladderRating(all), trend = lichessTrend(all), due = app.drills.filter((d) => isDue(d, Date.now())).length;
+    const next = upNext(app);
     const preview = new Board();
     const shown = open ?? all[0];
     const lastPosition = shown?.pgn ? app.data.reviews.get(shown.id)?.moves.at(-1)?.fenAfter : undefined;
@@ -70,13 +85,14 @@ function home() {
         h('h2', {}, 'Work on'),
         app.themes.length ? h('ol', { class: 'themes' }, ...app.themes.slice(0, 3).map((t) => h('li', {}, h('button', { type: 'button', onclick: () => theme(t.theme) }, h('b', {}, t.theme), h('span', { class: 'quiet' }, `${t.recent} in the last 30 days, ${t.previous} in the 30 before`)))))
           : h('p', { class: 'quiet' }, 'Your most common Themes show up here once the Coach has explained some Mistakes.'),
-        h('button', { type: 'button', onclick: () => drills() }, due ? `Practice ${Math.min(due, 5)} Drill${due > 1 ? 's' : ''}` : 'See all Drills')));
+        h('div', { class: 'row wrap' }, next && h('button', { type: 'button', onclick: () => lessonNav.start(next) }, `Lesson: ${next}`),
+        h('button', { type: 'button', onclick: () => drills() }, due ? `Practice ${Math.min(due, 5)} Drill${due > 1 ? 's' : ''}` : 'See all Drills'))));
   });
 }
 
 function theme(name: Theme) {
   show(null, () => h('div', { class: 'screen narrow' }, h('h1', {}, name[0].toUpperCase() + name.slice(1)),
-    h('button', { type: 'button', class: 'main', onclick: () => drills(name) }, 'Practice this Theme'),
+    h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'main', onclick: () => lessonNav.theme(name) }, 'Learn this Theme'), h('button', { type: 'button', onclick: () => drills(name) }, 'Practice your Drills')),
     h('ul', { class: 'list' }, ...[...app.data.mistakes.values()].filter((m) => m.theme === name).sort((a, b) => b.createdAt - a.createdAt).map((m) => {
       const g = app.data.games.get(m.gameId), r = app.data.reviews.get(m.gameId)?.moves[m.ply - 1];
       return g && r ? h('li', {}, h('button', { type: 'button', onclick: () => openReview(g, m.ply) }, h('b', { class: m.classification }, `${r.san} ${MARK[m.classification]}`), h('span', { class: 'quiet' }, `Move ${Math.ceil(m.ply / 2)} against ${g.opponent}, ${g.date}`))) : null;
