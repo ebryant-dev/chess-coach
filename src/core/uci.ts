@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import { uciOf } from './game.ts';
 import { THRESHOLDS, lossOf } from './classifier.ts';
 import { rungOf } from './ladder.ts';
-import type { Analysis, Engine, Score, Suggestion } from './types.ts';
+import type { Analysis, Candidate, Colour, Engine, Reply, Score, Suggestion } from './types.ts';
 
 /** How UCI text reaches Stockfish: a Web Worker in the page, a process in tools. */
 export interface Transport {
@@ -12,6 +12,7 @@ export interface Transport {
 }
 
 const QUICK = 'go depth 16 movetime 1000';
+const EVERY_MOVE = 'go depth 14 movetime 1500';
 const DEEP = 'go depth 24 movetime 8000';
 const FULL_STRENGTH = ['setoption name UCI_LimitStrength value false', 'setoption name Skill Level value 20'];
 const SUGGESTIONS = 3;
@@ -69,27 +70,41 @@ export class UciEngine implements Engine {
     return parseSearch(lines, fen.split(' ')[1] === 'b');
   }
 
-  async suggest(fen: string): Promise<Suggestion[]> {
-    const lines = await this.enqueue([...FULL_STRENGTH, `setoption name MultiPV value ${SUGGESTIONS}`, `position fen ${fen}`, QUICK]);
-    const black = fen.split(' ')[1] === 'b', side = black ? 'b' : 'w';
-    const found = Array.from({ length: SUGGESTIONS }, (_, i) => {
-      const { score, line } = parseSearch(lines.filter((l) => l.includes(` multipv ${i + 1} `)), black);
-      return line[0] ? { uci: line[0], score } : null;
-    }).filter((s) => s !== null);
-    return found.filter((s) => lossOf(found[0].score, s.score, side) < THRESHOLDS.inaccuracy);
+  /** Searches several moves at once, best first, each listed once. */
+  private async several(fen: string, count: number, go: string): Promise<Candidate[]> {
+    const lines = await this.enqueue([...FULL_STRENGTH, `setoption name MultiPV value ${count}`, `position fen ${fen}`, go]);
+    const groups = new Map<number, string[]>();
+    for (const l of lines) {
+      const rank = Number(/ multipv (\d+) /.exec(l)?.[1] ?? 0);
+      groups.set(rank, [...(groups.get(rank) ?? []), l]);
+    }
+    const found = new Map<string, Candidate>();
+    for (const [rank, group] of [...groups].sort((a, b) => a[0] - b[0])) {
+      const { score, line } = parseSearch(group, fen.split(' ')[1] === 'b');
+      // A search cut short can leave the same move at two ranks; the higher one is newer.
+      if (rank && line[0] && !found.has(line[0])) found.set(line[0], { uci: line[0], score, line });
+    }
+    return [...found.values()];
   }
 
-  async play(fen: string, rating: number): Promise<string> {
+  async suggest(fen: string): Promise<Suggestion[]> {
+    const found = await this.several(fen, SUGGESTIONS, QUICK), side = fen.split(' ')[1] as Colour;
+    return found.filter((s) => lossOf(found[0].score, s.score, side) < THRESHOLDS.inaccuracy).map(({ uci, score }) => ({ uci, score }));
+  }
+
+  candidates(fen: string): Promise<Candidate[]> { return this.several(fen, 256, EVERY_MOVE); }
+
+  async play(fen: string, rating: number): Promise<Reply> {
     const rung = rungOf(rating);
     if (rung.randomness && this.random() < rung.randomness) {
       const moves = new Chess(fen).moves({ verbose: true });
-      return uciOf(moves[Math.floor(this.random() * moves.length)]);
+      return { uci: uciOf(moves[Math.floor(this.random() * moves.length)]), random: true };
     }
     const lines = await this.enqueue([
       'setoption name MultiPV value 1', 'setoption name UCI_LimitStrength value true', `setoption name UCI_Elo value ${rung.elo}`,
       `position fen ${fen}`, 'go movetime 500',
     ]);
-    return lines.at(-1)!.split(' ')[1];
+    return { uci: lines.at(-1)!.split(' ')[1], random: false };
   }
 }
 

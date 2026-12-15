@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { classify, moveAccuracy, winningChances } from '../src/core/classifier.ts';
-import { Coach, engineFacts, parseClaims } from '../src/core/coach.ts';
+import { Coach, engineFacts, parseClaims, practiceFacts, type PracticeView } from '../src/core/coach.ts';
 import { DAY, drillFrom, dueDrills, isDue, passes, schedule } from '../src/core/drills.ts';
 import { START_FEN, LiveGame, asSide, importPgn, pliesOf, tryMove } from '../src/core/game.ts';
 import { indexFor, indexMoves, readNotation } from '../src/core/notation.ts';
@@ -264,6 +264,30 @@ describe('Notation', () => {
     const p = pliesOf(game().pgn)[6];
     const none: Analysis = { score: { cp: 0 }, line: [], depth: 1 };
     expect(indexFor({ ...p, classification: 'best', loss: 0, before: none, after: none }).get('Qxf7')).toEqual({ fen: p.fenBefore, uci: 'h5f7' });
+  });
+});
+
+describe('Questions in practice', () => {
+  // The learner asked why Black didn't play bxc4 here.
+  const fen = 'r1bqk1nr/2pp1p2/p2b3p/1p2N1p1/2B1P3/2N1B3/PPPQ1PPP/R3K2R b KQkq - 0 9', after = tryMove(fen, 'd6c5')!.fen;
+  const view: PracticeView = {
+    fen: after, learner: 'w', rung: 600, options: [{ uci: 'c4f7', score: { cp: 1167 }, line: ['c4f7', 'e8f8'] }],
+    moves: [{
+      ply: { ply: 4, colour: 'b', san: 'Bc5', uci: 'd6c5', fenBefore: fen, fenAfter: after }, random: true,
+      options: [{ uci: 'd6e5', score: { cp: 536 }, line: ['d6e5', 'c4f7'] }, { uci: 'b5c4', score: { cp: 726 }, line: ['b5c4', 'd2d5', 'd8f6', 'd5a8'] }, { uci: 'd6c5', score: { cp: 1111 }, line: ['d6c5'] }],
+    }],
+  };
+  const text = practiceFacts(view).map((f) => f.text).join('\n');
+  it('says when a move was random, and ranks it', () => {
+    expect(text).toContain('The app picked Bc5 at random');
+    expect(text).toContain('ranks it 3 of 3 legal moves');
+  });
+  it('includes what would have followed the move they expected', () => expect(text).toContain('bxc4 Qd5 Qf6 Qxa8 (White is ahead by the equivalent of 7.3 pawns)'));
+  it('passes the question, the facts and earlier answers to the model', async () => {
+    const json = vi.fn(async (_p: string) => ({ claims: [{ text: 'It was random.', confidence: 'Certain', fact: 'F3' }, { text: 'x', confidence: 'Certain' }] }));
+    const said = await new Coach({ json }).chat(view, [{ question: 'Earlier?', answer: [{ text: 'Before.', confidence: 'Likely' }] }], "Why didn't it take my bishop?");
+    expect(said.map((c) => c.confidence)).toEqual(['Certain', 'Likely']);
+    for (const part of ['take my bishop?', 'Earlier?', 'Before.', 'bishop c4', text.split('\n')[2]]) expect(json.mock.calls[0][0]).toContain(part);
   });
 });
 

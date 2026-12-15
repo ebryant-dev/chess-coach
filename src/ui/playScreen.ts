@@ -1,11 +1,13 @@
 import { winningChances } from '../core/classifier.ts';
-import { scoreText } from '../core/coach.ts';
+import { scoreText, type PracticeView } from '../core/coach.ts';
 import { LiveGame, tryMove } from '../core/game.ts';
+import { indexMoves, type Shown } from '../core/notation.ts';
 import { rungLabel, rungOf } from '../core/ladder.ts';
 import { analysePosition } from '../core/reviewer.ts';
-import type { Colour, Game, Ply, Suggestion } from '../core/types.ts';
+import type { Candidate, Claim, Colour, Game, Suggestion } from '../core/types.ts';
 import type { App } from './app.ts';
 import { Board } from './board.ts';
+import { askBox } from './coachPanel.ts';
 import { confirmButton, h } from './dom.ts';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -51,7 +53,7 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
     status.textContent = message || (thinking ? `${game.opponent} is thinking…` : live.inCheck ? "You're in check. Your move." : 'Your move.');
     rated.textContent = practice ? "Practice. This game isn't saved or rated." : game.rated ? 'Rated. A takeback would make it unrated.' : 'Unrated.';
     moves.replaceChildren(...live.plies.flatMap((p, i) => [p.colour === 'w' ? ` ${p.fenBefore.split(' ')[5]}. ` : i ? ' ' : `${p.fenBefore.split(' ')[5]}… `,
-      h('button', { type: 'button', class: 'san', 'aria-label': `Show ${p.san} on the board`, onclick: () => lookBack(p) }, p.san)]));
+      h('button', { type: 'button', class: 'san', 'aria-label': `Show ${p.san} on the board`, onclick: () => lookBack({ fen: p.fenBefore, uci: p.uci }, p.san) }, p.san)]));
     moves.scrollTop = moves.scrollHeight;
     if (practice) {
       const back = h('button', { type: 'button', disabled: thinking || !live.plies.some((p) => p.colour === game.colour), onclick: () => { if (live.takeBack(game.colour)) { tips = picked = null; save({ result: '*' }); draw(); } } }, 'Take back');
@@ -85,9 +87,32 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
     } catch (e) { if (!signal.aborted) advice.replaceChildren(h('p', { class: 'error' }, (e as Error).message)); }
   }
 
-  function lookBack(p: Ply) {
-    board.show({ fen: p.fenBefore, uci: p.uci });
-    status.replaceChildren(`Showing ${p.san}. `, h('button', { type: 'button', class: 'link', onclick: () => draw(game.result === '*' ? '' : 'Game over.') }, 'Back to the game'));
+  function lookBack(s: Shown, name = 'square' in s ? s.square : tryMove(s.fen, s.uci)?.san) {
+    board.show(s);
+    status.replaceChildren(`Showing ${name}. `, h('button', { type: 'button', class: 'link', onclick: () => draw(game.result === '*' ? '' : 'Game over.') }, 'Back to the game'));
+  }
+
+  // Questions in practice. Each position is analysed once, however often it's asked about.
+  const known = new Map<string, Promise<Candidate[]>>(), randomMoves = new Map<string, boolean>(), asked: { question: string; answer: Claim[] }[] = [];
+  const candidates = (fen: string) => {
+    const p = known.get(fen) ?? app.engine.candidates(fen);
+    known.set(fen, p);
+    p.catch(() => known.delete(fen));
+    return p;
+  };
+  async function askCoach(question: string) {
+    const fen = live.fen, over = live.over, recent = live.plies.slice(-2);
+    const view: PracticeView = { fen, learner: game.colour, rung: game.rung!, moves: [], options: [] };
+    for (const ply of recent) view.moves.push({ ply, options: await candidates(ply.fenBefore), random: randomMoves.get(ply.fenBefore + ply.uci) });
+    if (!over && live.turn === game.colour) view.options = await candidates(fen);
+    const claims = await app.coach!.chat(view, asked, question, signal);
+    asked.push({ question, answer: claims });
+    const index = indexMoves([
+      ...[...view.moves].reverse().map((m) => ({ fen: m.ply.fenBefore, line: [m.ply.uci] })),
+      ...[...view.moves].reverse().flatMap((m) => m.options.slice(0, 8).map((o) => ({ fen: m.ply.fenBefore, line: o.line.slice(0, 4) }))),
+      ...view.options.slice(0, 8).map((o) => ({ fen, line: o.line.slice(0, 4) })), { fen, line: [] },
+    ]);
+    return { claims, index };
   }
 
   function settle(): boolean {
@@ -108,9 +133,11 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
     thinking = true; draw();
     try {
       // A short pause, so an instant reply doesn't hide what moved.
-      const [uci] = await Promise.all([app.engine.play(live.fen, game.rung!), new Promise((r) => setTimeout(r, 350))]);
+      const asking = live.fen;
+      const [{ uci, random }] = await Promise.all([app.engine.play(live.fen, game.rung!), new Promise((r) => setTimeout(r, 350))]);
       thinking = false;
       if (signal.aborted || game.result !== '*') return;
+      randomMoves.set(asking + uci, random);
       live.move(uci); save();
       if (!settle()) draw();
     } catch (e) { thinking = false; if (!signal.aborted) draw((e as Error).message); }
@@ -129,5 +156,7 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
 
   draw();
   if (live.turn === them && game.result === '*' && !settle()) void reply();
-  return h('div', { class: 'screen split' }, h('div', {}, board.el), h('div', {}, h('h1', {}, practice ? `Practice against ${game.opponent}` : game.opponent), status, actions, advice, rated, moves));
+  const questions = practice && h('section', { class: 'coach' }, app.coach ? askBox('Ask about this position', askCoach, (s) => lookBack(s))
+    : h('p', { class: 'quiet' }, 'The Coach is only available when this page is open in Claude.'));
+  return h('div', { class: 'screen split' }, h('div', {}, board.el), h('div', {}, h('h1', {}, practice ? `Practice against ${game.opponent}` : game.opponent), status, actions, advice, rated, moves, questions));
 }

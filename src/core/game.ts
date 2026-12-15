@@ -30,6 +30,14 @@ export function lineToSan(fen: string, line: string[], max = 6): string[] {
   return out;
 }
 
+const PIECES: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+/** Where everything stands, in words. Models misread FEN less when they have this too. */
+export function describePosition(fen: string): string {
+  const chess = new Chess(fen), all = chess.board().flat().filter((p) => p !== null);
+  const list = (c: Colour) => all.filter((p) => p.color === c).map((p) => `${PIECES[p.type]} ${p.square}`).join(', ');
+  return `White: ${list('w')}. Black: ${list('b')}. ${chess.turn() === 'w' ? 'White' : 'Black'} to move.`;
+}
+
 /** The score of a finished position, or null while play continues. */
 export function finalScore(fen: string): Score | null {
   const chess = new Chess(fen);

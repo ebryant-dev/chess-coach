@@ -108,10 +108,16 @@ export interface Settings {
 }
 
 export interface Suggestion { uci: string; score: Score }
+/** One legal move with its verdict and the play that follows. */
+export interface Candidate extends Suggestion { line: string[] }
+/** `random` marks a move a low Rung picked without Stockfish. */
+export interface Reply { uci: string; random: boolean }
 
 export interface Engine {
   analyse(fen: string, opts?: { deep?: boolean }): Promise<Analysis>;
-  play(fen: string, rung: number): Promise<string>;
+  play(fen: string, rung: number): Promise<Reply>;
   /** The strongest moves, best first. Leaves out any that Lichess's scale would flag next to the best. */
   suggest(fen: string): Promise<Suggestion[]>;
+  /** Every legal move with a quick verdict, best first. */
+  candidates(fen: string): Promise<Candidate[]>;
 }

@@ -15,6 +15,24 @@ const errorText = (e: unknown) => ERRORS[(e as { code?: string })?.code ?? ''] ?
 const claimList = (claims: Claim[], index: MoveIndex, onTap: (s: Shown) => void) => h('ul', { class: 'claims' }, ...claims.map((c) =>
   h('li', {}, h('span', { class: `tag ${c.confidence.toLowerCase()}` }, c.confidence), ' ', notated(c.text, index, onTap))));
 
+/** A question box that keeps its answers above it. */
+export function askBox(label: string, ask: (question: string) => Promise<{ claims: Claim[]; index: MoveIndex }>, onTap: (s: Shown) => void): HTMLElement {
+  const answers = h('div', { 'aria-live': 'polite' }), send = h('button', {}, 'Ask');
+  const input = h('input', { id: 'follow-up', placeholder: label, maxlength: 500, autocomplete: 'off' });
+  const submit = async (ev: Event) => {
+    ev.preventDefault();
+    const q = input.value.trim();
+    if (!q || send.disabled) return;
+    const wait = h('p', { class: 'quiet' }, 'Thinking…');
+    answers.append(h('p', { class: 'asked' }, q), wait);
+    send.disabled = true; input.value = '';
+    try { const { claims, index } = await ask(q); wait.replaceWith(claimList(claims, index, onTap)); }
+    catch (err) { wait.replaceWith(h('p', { class: 'error' }, errorText(err))); input.value ||= q; }
+    send.disabled = false;
+  };
+  return h('div', {}, answers, h('form', { class: 'row', onsubmit: submit }, h('label', { class: 'hidden', for: 'follow-up' }, label), input, send));
+}
+
 /** The Coach's side of one move: a question first, then the Explanation and follow-ups. */
 export function coachPanel(app: App, id: string, move: ReviewedMove, onShow: (e: Explanation) => void, onTap: (s: Shown) => void): HTMLElement {
   const index = indexFor(move);
@@ -32,21 +50,9 @@ export function coachPanel(app: App, id: string, move: ReviewedMove, onShow: (e:
 
   const full = (e: Explanation) => {
     onShow(e);
-    const answers = h('div'), input = h('input', { id: 'follow-up', placeholder: 'Ask about this move', maxlength: 300, autocomplete: 'off' });
-    const send = h('button', {}, 'Ask');
-    const form = h('form', {
-      class: 'row', onsubmit: async (ev: Event) => {
-        ev.preventDefault();
-        const q = input.value.trim();
-        if (!q || !app.coach || send.disabled) return;
-        const out = h('div', {}, h('p', { class: 'asked' }, q), h('p', { class: 'quiet' }, 'Thinking…'));
-        answers.append(out); send.disabled = true; input.value = '';
-        try { out.lastChild!.replaceWith(claimList(await app.coach.followUp(move, e, q), index, onTap)); }
-        catch (err) { out.lastChild!.replaceWith(h('p', { class: 'error' }, errorText(err))); }
-        send.disabled = false;
-      },
-    }, h('label', { class: 'hidden', for: 'follow-up' }, 'Ask about this move'), input, send);
-    const parts: (HTMLElement | null)[] = [claimList(e.claims, index, onTap), e.summary ? h('p', { class: 'summary' }, notated(e.summary, index, onTap)) : null, themePicker(), answers, app.coach ? form : null];
+    const coach = app.coach;
+    const questions = coach && askBox('Ask about this move', async (q) => ({ claims: await coach.followUp(move, e, q), index }), onTap);
+    const parts: (HTMLElement | null)[] = [claimList(e.claims, index, onTap), e.summary ? h('p', { class: 'summary' }, notated(e.summary, index, onTap)) : null, themePicker(), questions];
     box.replaceChildren(...parts.filter((x) => x !== null));
   };
 

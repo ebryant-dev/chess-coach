@@ -27,7 +27,7 @@ const engine = new UciEngine({
 async function play(white: number, black: number): Promise<number> {
   const c = new Chess();
   while (!c.isGameOver() && c.history().length < 300) {
-    const u = await engine.play(c.fen(), c.turn() === 'w' ? white : black);
+    const { uci: u } = await engine.play(c.fen(), c.turn() === 'w' ? white : black);
     c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
   }
   return c.isCheckmate() ? (c.turn() === 'b' ? 1 : 0) : 0.5;
