@@ -57,7 +57,7 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
     moves.scrollTop = moves.scrollHeight;
     if (practice) {
       const back = h('button', { type: 'button', disabled: thinking || !live.plies.some((p) => p.colour === game.colour), onclick: () => { if (live.takeBack(game.colour)) { tips = picked = null; save({ result: '*' }); draw(); } } }, 'Take back');
-      actions.replaceChildren(h('button', { type: 'button', class: 'main', disabled: !learnerTurn(), onclick: recommend }, 'Show recommended moves'), back,
+      actions.replaceChildren(h('button', { type: 'button', class: 'main', disabled: !learnerTurn(), onclick: tips ? hideTips : recommend }, tips ? 'Hide recommended moves' : 'Show recommended moves'), back,
         h('button', { type: 'button', onclick: () => onEnd(game) }, 'Back to Drills'));
       return;
     }
@@ -75,6 +75,8 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
       h('button', { type: 'button', class: 'san', 'aria-pressed': t === picked ? 'true' : 'false', onclick: () => { picked = t === picked ? null : t; draw(); } }, tryMove(live.fen, t.uci)!.san),
       ` ${t === tips![0] ? 'Best. ' : ''}After it, ${scoreText(t.score)}.`)))] : []));
   }
+
+  const hideTips = () => { tips = picked = null; draw(); };
 
   async function recommend() {
     const fen = live.fen;
