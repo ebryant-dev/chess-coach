@@ -3,6 +3,7 @@ import { classify, moveAccuracy, winningChances } from '../src/core/classifier.t
 import { Coach, engineFacts, parseClaims } from '../src/core/coach.ts';
 import { DAY, drillFrom, dueDrills, passes, schedule } from '../src/core/drills.ts';
 import { START_FEN, LiveGame, asSide, importPgn, pliesOf, tryMove } from '../src/core/game.ts';
+import { indexFor, indexMoves, readNotation } from '../src/core/notation.ts';
 import { promotion } from '../src/core/ladder.ts';
 import { eloAfter, ladderRating } from '../src/core/ratings.ts';
 import { recheck, reviewGame } from '../src/core/reviewer.ts';
@@ -220,6 +221,38 @@ describe('Coach', () => {
     await expect(new Coach({ json: async () => 'hi' }).explain('x', m, who)).rejects.toMatchObject({ code: 'invalid_json' });
   });
   it('drops a Certain that cites a made-up fact', () => expect(parseClaims([{ text: 'x', confidence: 'Certain', fact: 'F99' }], engineFacts(m))[0].confidence).toBe('Likely'));
+});
+
+describe('Notation', () => {
+  const taps = (text: string, index = indexMoves([{ fen: START_FEN, line: ['e2e4', 'e7e5', 'g1f3', 'b8c6'] }])) =>
+    readNotation(text, index).flatMap((s) => (s.show ? [[s.text, 'uci' in s.show ? s.show.uci : s.show.square]] : []));
+  it('finds moves from the line and other legal moves', () => {
+    expect(taps('Play Nf3, then Nc6. Or start with Nh3 or 1.d4!')).toEqual([['Nf3', 'g1f3'], ['Nc6', 'b8c6'], ['Nh3', 'g1h3'], ['d4', 'd2d4']]);
+  });
+  it('shows each move from the position it was played in', () => {
+    const s = readNotation('Nc6', indexMoves([{ fen: START_FEN, line: ['e2e4', 'b8c6'] }]))[0].show;
+    expect(s && 'fen' in s && s.fen.split(' ')[1]).toBe('b');
+  });
+  it('tells a square from a pawn move', () => {
+    expect(taps('White plays e4.')).toEqual([['e4', 'e2e4']]);
+    expect(taps('The pawn on e4 is safe.')).toEqual([['e4', 'e4']]);
+  });
+  it('leaves impossible moves and ordinary words alone', () => {
+    expect(taps('Qxh7 is not possible. Be bold, a1-style.')).toEqual([]);
+  });
+  it('keeps the text whole', () => {
+    const text = 'After Nf3 the knight eyes e5; O-O comes later.';
+    expect(readNotation(text, new Map()).map((s) => s.text).join('')).toBe(text);
+  });
+  it('reads checks, captures, castling and promotion', () => {
+    const index = indexMoves([{ fen: 'r3k3/1P6/8/8/8/8/8/4K2R w K - 0 1', line: [] }]);
+    expect(taps('O-O, bxa8=Q+, Rh8+', index)).toEqual([['O-O', 'e1g1'], ['bxa8=Q+', 'b7a8q'], ['Rh8+', 'h1h8']]);
+  });
+  it('prefers the move actually played', () => {
+    const p = pliesOf(game().pgn)[6];
+    const none: Analysis = { score: { cp: 0 }, line: [], depth: 1 };
+    expect(indexFor({ ...p, classification: 'best', loss: 0, before: none, after: none }).get('Qxf7')).toEqual({ fen: p.fenBefore, uci: 'h5f7' });
+  });
 });
 
 describe('Engine protocol', () => {

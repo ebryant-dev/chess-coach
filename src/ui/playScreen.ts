@@ -1,8 +1,8 @@
 import { winningChances } from '../core/classifier.ts';
-import { LiveGame } from '../core/game.ts';
+import { LiveGame, pliesOf } from '../core/game.ts';
 import { rungLabel, rungOf } from '../core/ladder.ts';
 import { analysePosition } from '../core/reviewer.ts';
-import type { Colour, Game } from '../core/types.ts';
+import type { Colour, Game, Ply } from '../core/types.ts';
 import type { App } from './app.ts';
 import { Board } from './board.ts';
 import { confirmButton, h } from './dom.ts';
@@ -33,7 +33,9 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
     board.set({ fen: live.fen, side: game.colour, last: last && last.from + last.to, check: live.inCheck, onMove: learnerTurn() ? play : undefined });
     status.textContent = message || (thinking ? `${game.opponent} is thinking…` : live.inCheck ? "You're in check. Your move." : 'Your move.');
     rated.textContent = game.rated ? 'Rated. A takeback would make it unrated.' : 'Unrated.';
-    moves.textContent = live.sans.map((s, i) => (i % 2 ? s : `${i / 2 + 1}. ${s}`)).join(' ');
+    const plies = live.pgn ? pliesOf(live.pgn) : [];
+    moves.replaceChildren(...plies.flatMap((p, i) => [i % 2 ? ' ' : ` ${i / 2 + 1}. `,
+      h('button', { type: 'button', class: 'san', 'aria-label': `Show ${p.san} on the board`, onclick: () => lookBack(p) }, p.san)]));
     moves.scrollTop = moves.scrollHeight;
     if (game.result !== '*') {
       actions.replaceChildren(h('button', { type: 'button', class: 'main', onclick: () => onEnd(game) }, live.sans.length ? 'See the Review' : 'Back to home'));
@@ -42,6 +44,11 @@ export function playScreen(app: App, start: Game, signal: AbortSignal, onEnd: (g
     const back = h('button', { type: 'button', disabled: !learnerTurn() || live.sans.length < 2, onclick: () => { if (live.takeBack(game.colour)) { save({ rated: false }); draw(); } } }, 'Take back');
     actions.replaceChildren(back, h('button', { type: 'button', disabled: !learnerTurn(), onclick: offerDraw }, 'Offer a draw'),
       confirmButton('Resign', 'Tap again to resign', () => finish(them === 'w' ? '1-0' : '0-1', 'You resigned.')));
+  }
+
+  function lookBack(p: Ply) {
+    board.show({ fen: p.fenBefore, uci: p.uci });
+    status.replaceChildren(`Showing ${p.san}. `, h('button', { type: 'button', class: 'link', onclick: () => draw(game.result === '*' ? '' : 'Game over.') }, 'Back to the game'));
   }
 
   function settle(): boolean {

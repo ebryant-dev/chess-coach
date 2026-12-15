@@ -1,3 +1,5 @@
+import { readNotation, type MoveIndex, type Shown } from '../core/notation.ts';
+
 type Child = Node | string | number | false | null | undefined;
 type Props = Record<string, unknown>;
 
@@ -20,6 +22,12 @@ export function svg(tag: string, props: Record<string, string | number> = {}, ..
   for (const [k, v] of Object.entries(props)) el.setAttribute(k, String(v));
   el.append(...children);
   return el;
+}
+
+/** Text with its notation tappable. */
+export function notated(text: string, index: MoveIndex, onTap: (s: Shown) => void): HTMLElement {
+  return h('span', {}, ...readNotation(text, index).map((s) => (s.show
+    ? h('button', { type: 'button', class: 'san', 'aria-label': `Show ${s.text} on the board`, onclick: () => onTap(s.show!) }, s.text) : s.text)));
 }
 
 /** A button that needs a second tap, in place of a confirm dialog. */

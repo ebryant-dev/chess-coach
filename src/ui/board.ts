@@ -1,4 +1,5 @@
 import { targets } from '../core/game.ts';
+import type { Shown } from '../core/notation.ts';
 import type { Arrow, Colour } from '../core/types.ts';
 import { h, svg } from './dom.ts';
 
@@ -12,6 +13,8 @@ export interface BoardState {
   side: Colour;
   last?: string;
   check?: boolean;
+  /** A square to point out. */
+  mark?: string;
   arrows?: (Arrow & { kind?: 'best' | 'coach' })[];
   /** Set while the learner may move. Receives UCI. */
   onMove?: (uci: string) => void;
@@ -57,6 +60,13 @@ export class Board {
     });
   }
 
+  /** Shows tapped notation: a move as an arrow on its own position, or a square on this one. */
+  show(s: Shown) {
+    if ('square' in s) this.set({ ...this.state, mark: s.square });
+    else this.set({ fen: s.fen, side: this.state.side, arrows: [{ from: s.uci.slice(0, 2), to: s.uci.slice(2, 4) }] });
+    this.el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
   private squareOf(t: EventTarget | null) { return t instanceof Element ? t.closest<HTMLElement>('[data-sq]')?.dataset.sq ?? null : null; }
   private canPick(sq: string) { return !!this.state.onMove && pieces(this.state.fen).get(sq)?.[0] === this.state.fen.split(' ')[1]; }
 
@@ -76,7 +86,7 @@ export class Board {
   }
 
   private draw() {
-    const { fen, side, last, check, arrows = [], onMove } = this.state;
+    const { fen, side, last, check, mark, arrows = [], onMove } = this.state;
     const at = pieces(fen), turn = fen.split(' ')[1];
     const dots = new Set(this.from ? targets(fen, this.from).map((t) => t.to) : []);
     const focused = this.squareOf(document.activeElement);
@@ -85,7 +95,7 @@ export class Board {
     const rows = ranks.map((r, ri) => h('div', { role: 'row' }, ...files.map((f, fi) => {
       const sq = f + r, p = at.get(sq);
       const cls = [(fi + ri) % 2 ? 'dark' : 'light', (last?.slice(0, 2) === sq || last?.slice(2, 4) === sq) && 'last',
-        this.from === sq && 'from', dots.has(sq) && (p ? 'take' : 'dot'), check && p === `${turn}K` && 'check'].filter(Boolean).join(' ');
+        this.from === sq && 'from', dots.has(sq) && (p ? 'take' : 'dot'), check && p === `${turn}K` && 'check', mark === sq && 'mark'].filter(Boolean).join(' ');
       const name = p ? `${sq}, ${p[0] === 'w' ? 'white' : 'black'} ${NAMES[p[1]]}` : sq;
       const tab = sq === (focused ?? files[0] + ranks[7]) ? 0 : -1;
       return h('button', { type: 'button', role: 'gridcell', class: cls, 'data-sq': sq, tabindex: tab, 'aria-label': name, 'aria-selected': this.from === sq ? 'true' : undefined },

@@ -23,6 +23,11 @@ p { margin: 0 0 12px }
 .screen > * { padding: 0 16px } .screen > :has(> .board) { padding: 0 }
 .narrow { max-width: 640px; padding-top: 24px }
 .wide { grid-column: 1 / -1; padding-top: 24px !important }
+/* On a phone the board stays put while the text scrolls, so tapped moves are always in view. */
+@media (max-width: 679px) and (min-height: 600px) {
+  .split { display: block } .split > :has(> .board) { display: contents } .split > :last-child { padding-top: 16px }
+  .board:not([inert]) { position: sticky; top: 0; z-index: 2 }
+}
 @media (min-width: 680px) {
   .split { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); padding: 24px 16px; align-items: start }
   .split > :has(> .board) { position: sticky; top: 24px; max-width: calc(100dvh - 190px) }
@@ -31,6 +36,7 @@ p { margin: 0 0 12px }
 button, input, select, textarea { font: inherit; color: inherit; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); padding: 8px 14px }
 button { cursor: pointer; font-weight: 600 } button:disabled { opacity: .45; cursor: default }
 button.main { background: var(--main); color: var(--on-main); border-color: var(--main) }
+button.san { border: 0; min-height: 0; padding: 4px 2px; margin: -4px 0; background: none; color: inherit; font-weight: 700; text-decoration: underline dotted; text-underline-offset: 4px }
 button.link { border: 0; padding: 0; min-height: 0; background: none; color: var(--main); text-decoration: underline }
 :focus-visible { outline: 3px solid var(--pop); outline-offset: 2px }
 input, select, textarea { width: 100%; background: var(--field) } textarea { resize: vertical }
@@ -55,6 +61,7 @@ nav button[aria-current] { color: var(--main); box-shadow: inset 0 3px var(--mai
 .board .light { background: var(--light) } .board .dark { background: var(--dark) }
 .board .last { background: color-mix(in srgb, #ffd166 62%, var(--light)) } .board .dark.last { background: color-mix(in srgb, #ffd166 58%, var(--dark)) }
 .board .from { box-shadow: inset 0 0 0 4px var(--pop) } .board .check { background: #ff8a80 }
+.board .mark { box-shadow: inset 0 0 0 5px var(--pop) }
 .board .dot::after { content: ''; position: absolute; inset: 35%; border-radius: 50%; background: #14162e66 }
 .board .take::after { content: ''; position: absolute; inset: 4%; border-radius: 50%; border: 4px solid #14162e66 }
 .board [role=gridcell]:focus-visible { outline-offset: -4px; z-index: 1 }
@@ -65,7 +72,7 @@ nav button[aria-current] { color: var(--main); box-shadow: inset 0 3px var(--mai
 .promote { position: absolute; inset: 0; margin: auto; width: min(92%, 340px); height: fit-content; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--bg); border-radius: 12px; box-shadow: 0 8px 32px #0006 }
 .promote button { flex: 1 0 60px; background: var(--light); color: #14162e } .promote button:last-child { flex-basis: 100% }
 
-.status { font-size: 19px; font-weight: 600 } .score { max-height: 120px; overflow: auto; color: var(--soft) }
+.status { font-size: 19px; font-weight: 600 } .score { max-height: 160px; overflow: auto; line-height: 2; color: var(--soft) }
 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0 0 }
 dt { font-weight: 600 } dd { margin: 0 } dt + dd { font-size: 38px; line-height: 1.15; font-weight: 700 }
 .list, .themes { list-style: none; margin: 0 0 16px; padding: 0 } .list li, .themes li { border-top: 1px solid var(--line) }

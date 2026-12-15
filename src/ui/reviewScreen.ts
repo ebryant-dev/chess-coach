@@ -7,7 +7,8 @@ import type { Classification, Game, ReviewedMove } from '../core/types.ts';
 import type { App } from './app.ts';
 import { Board, type BoardState } from './board.ts';
 import { coachPanel } from './coachPanel.ts';
-import { h, svg } from './dom.ts';
+import { indexFor } from '../core/notation.ts';
+import { h, notated, svg } from './dom.ts';
 
 export const MARK: Record<Classification, string> = { best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
 const WORD: Record<Classification, string> = { best: 'Best', good: 'Good', inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
@@ -72,7 +73,7 @@ export function reviewScreen(app: App, game: Game, signal: AbortSignal, startPly
       try {
         const j = judge({ colour: m.colour, uci }, m.before, await analysePosition(app.engine, played.fen));
         if (signal.aborted || moves[at] !== m) return;
-        verdict.replaceChildren(h('p', {}, h('b', { class: j.classification }, `${played.san}: ${WORD[j.classification]}. `), `After it, ${scoreText(j.after.score)}.`));
+        verdict.replaceChildren(h('p', {}, h('b', { class: j.classification }, notated(`${played.san}: ${WORD[j.classification]}. `, indexFor(m), (s) => board.show(s))), `After it, ${scoreText(j.after.score)}.`));
       } catch (e) { verdict.replaceChildren(h('p', { class: 'error' }, (e as Error).message)); }
     }
 
@@ -80,9 +81,9 @@ export function reviewScreen(app: App, game: Game, signal: AbortSignal, startPly
       at = Math.max(0, Math.min(moves.length - 1, i));
       const m = moves[at], id = `${game.id}-${m.ply}`;
       board.set(base(m));
-      verdict.replaceChildren(h('p', {}, h('b', { class: m.classification }, `${moveNo(m)} ${m.san} ${WORD[m.classification]}. `), `${prefix}${mine(m) ? '' : "Your opponent's move. "}Now ${scoreText(m.after.score)}.`));
+      verdict.replaceChildren(h('p', {}, h('b', { class: m.classification }, notated(`${moveNo(m)} ${m.san} ${WORD[m.classification]}. `, indexFor(m), (s) => board.show(s))), `${prefix}${mine(m) ? '' : "Your opponent's move. "}Now ${scoreText(m.after.score)}.`));
       drawTools(m);
-      coach.replaceChildren(coachPanel(app, id, m, (e) => board.set({ ...base(m), arrows: e.arrows })));
+      coach.replaceChildren(coachPanel(app, id, m, (e) => board.set({ ...base(m), arrows: e.arrows }), (s) => board.show(s)));
       strip.querySelectorAll('button').forEach((b, n) => b.toggleAttribute('aria-current', n === at));
       const cur = strip.children[at] as HTMLElement;
       strip.scrollTo({ left: cur.offsetLeft - strip.clientWidth / 2 + cur.clientWidth / 2, top: cur.offsetTop - strip.clientHeight / 2 });

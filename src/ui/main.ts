@@ -11,7 +11,8 @@ import { startEngine } from '../platform/stockfish.ts';
 import { App } from './app.ts';
 import { Board } from './board.ts';
 import { coachPanel } from './coachPanel.ts';
-import { h } from './dom.ts';
+import { indexMoves } from '../core/notation.ts';
+import { h, notated } from './dom.ts';
 import { newGame, playScreen } from './playScreen.ts';
 import { MARK, reviewScreen } from './reviewScreen.ts';
 
@@ -140,11 +141,12 @@ function drills(only?: Theme) {
           if (signal.aborted) return;
           app.save('drills', schedule(app.data.drills.get(d.id) ?? d, ok, Date.now()));
           const best = tryMove(d.fen, d.best)?.san;
-          say.textContent = ok ? `Yes, ${played.san} works.${uci === d.best ? '' : ` The engine's first choice was ${best}.`}` : `${played.san} isn't it. The better move was ${best}. This one comes back tomorrow.`;
+          const verdict = ok ? `Yes, ${played.san} works.${uci === d.best ? '' : ` The engine's first choice was ${best}.`}` : `${played.san} isn't it. The better move was ${best}. This one comes back tomorrow.`;
+          say.replaceChildren(notated(verdict, indexMoves([{ fen: d.fen, line: [] }]), (s) => board.show(s)));
           if (!ok) board.set({ fen: d.fen, side, arrows: [{ from: d.best.slice(0, 2), to: d.best.slice(2, 4), kind: 'best' }] });
           const move = app.data.reviews.get(d.gameId)?.moves[d.ply - 1];
           after.replaceChildren(h('button', { type: 'button', class: 'main', onclick: next }, queue.length ? 'Next Drill' : 'Finish'),
-            ...(move ? [h('p', { class: 'quiet' }, `In the game you played ${move.san}.`), coachPanel(app, d.id, move, () => {})] : []));
+            ...(move ? [h('p', { class: 'quiet' }, notated(`In the game you played ${move.san}.`, indexMoves([{ fen: d.fen, line: [] }]), (s) => board.show(s))), coachPanel(app, d.id, move, () => {}, (s) => board.show(s))] : []));
         } catch (e) { if (!signal.aborted) { setup(); say.textContent = (e as Error).message; } }
       }
       setup();

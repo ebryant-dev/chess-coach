@@ -1,7 +1,8 @@
 import { THEMES } from '../core/types.ts';
 import type { Claim, Explanation, ReviewedMove, Theme } from '../core/types.ts';
 import type { App } from './app.ts';
-import { h } from './dom.ts';
+import { indexFor, type MoveIndex, type Shown } from '../core/notation.ts';
+import { h, notated } from './dom.ts';
 
 const ERRORS: Record<string, string> = {
   not_granted: 'The Coach needs your permission to use Claude. Reload the page to be asked again.',
@@ -11,11 +12,12 @@ const ERRORS: Record<string, string> = {
 };
 const errorText = (e: unknown) => ERRORS[(e as { code?: string })?.code ?? ''] ?? "The Coach couldn't answer. Try again.";
 
-const claimList = (claims: Claim[]) => h('ul', { class: 'claims' }, ...claims.map((c) =>
-  h('li', {}, h('span', { class: `tag ${c.confidence.toLowerCase()}` }, c.confidence), ' ', c.text)));
+const claimList = (claims: Claim[], index: MoveIndex, onTap: (s: Shown) => void) => h('ul', { class: 'claims' }, ...claims.map((c) =>
+  h('li', {}, h('span', { class: `tag ${c.confidence.toLowerCase()}` }, c.confidence), ' ', notated(c.text, index, onTap))));
 
 /** The Coach's side of one move: a question first, then the Explanation and follow-ups. */
-export function coachPanel(app: App, id: string, move: ReviewedMove, onShow: (e: Explanation) => void): HTMLElement {
+export function coachPanel(app: App, id: string, move: ReviewedMove, onShow: (e: Explanation) => void, onTap: (s: Shown) => void): HTMLElement {
+  const index = indexFor(move);
   const box = h('section', { class: 'coach', 'aria-live': 'polite' });
   const mistake = () => app.data.mistakes.get(id);
 
@@ -39,12 +41,12 @@ export function coachPanel(app: App, id: string, move: ReviewedMove, onShow: (e:
         if (!q || !app.coach || send.disabled) return;
         const out = h('div', {}, h('p', { class: 'asked' }, q), h('p', { class: 'quiet' }, 'Thinking…'));
         answers.append(out); send.disabled = true; input.value = '';
-        try { out.lastChild!.replaceWith(claimList(await app.coach.followUp(move, e, q))); }
+        try { out.lastChild!.replaceWith(claimList(await app.coach.followUp(move, e, q), index, onTap)); }
         catch (err) { out.lastChild!.replaceWith(h('p', { class: 'error' }, errorText(err))); }
         send.disabled = false;
       },
     }, h('label', { class: 'hidden', for: 'follow-up' }, 'Ask about this move'), input, send);
-    const parts: (HTMLElement | null)[] = [claimList(e.claims), e.summary ? h('p', { class: 'summary' }, e.summary) : null, themePicker(), answers, app.coach ? form : null];
+    const parts: (HTMLElement | null)[] = [claimList(e.claims, index, onTap), e.summary ? h('p', { class: 'summary' }, notated(e.summary, index, onTap)) : null, themePicker(), answers, app.coach ? form : null];
     box.replaceChildren(...parts.filter((x) => x !== null));
   };
 
@@ -56,7 +58,7 @@ export function coachPanel(app: App, id: string, move: ReviewedMove, onShow: (e:
       app.save('explanations', e);
       if (e.theme) app.setTheme(id, e.theme, false);
       if (!e.question) return full(e);
-      box.replaceChildren(h('p', { class: 'question' }, e.question), h('button', { type: 'button', class: 'main', onclick: () => full(e) }, 'Show the answer'));
+      box.replaceChildren(h('p', { class: 'question' }, notated(e.question, index, onTap)), h('button', { type: 'button', class: 'main', onclick: () => full(e) }, 'Show the answer'));
     } catch (err) {
       box.replaceChildren(h('p', { class: 'error' }, errorText(err)), h('button', { type: 'button', onclick: ask }, 'Try again'));
     }

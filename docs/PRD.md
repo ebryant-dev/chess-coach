@@ -141,7 +141,7 @@ v1 is a Claude artifact used on my iPhone (and on desktop when convenient). A na
     5. Simple plans: weak squares, open files, active pieces
     6. Basic endgames: king and pawn, opposition, rook endings
 11. **Store:** wraps the artifact database. Collections per person: games, reviews, drills, themes stats, ratings, lessons, settings. A thin interface so the iOS app can swap in on-device storage.
-12. **UI:** iPhone-first: board, move list, Review screen with evaluation graph, Coach panel, home screen (top Themes, today's Drills, ratings, "play next Rung").
+12. **UI:** iPhone-first: board, move list, Review screen with evaluation graph, Coach panel, home screen (top Themes, today's Drills, ratings, "play next Rung"). Moves are always written in standard notation, never spelled out, and tapping one shows it on the board, so the learner picks notation up by using it (Bryant, 2026-12-14). On a phone the board stays pinned while text scrolls.
 
 ### Data shape (sketch)
 - Game: id, source (ladder | lichess), pgn, my colour, rung?, rated, coachUsed, opponent, ratings, date
