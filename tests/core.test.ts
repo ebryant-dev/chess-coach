@@ -101,6 +101,21 @@ describe('Game model', () => {
     const r = importPgn(LICHESS, undefined, 1);
     expect(r.ok && r.needsSide).toBe(true);
   });
+  it("reads Lichess's annotated PGN, even with text pasted above it", () => {
+    const annotated = `document:
+[Event "rated {rapid} game"]
+[Site "https://lichess.org/game/abcd1234"]
+[White "learner"]
+[Black "someone"]
+[Result "1-0"]
+
+1. e4 { [%eval 0.18] [%clk 0:10:00] } 1... e5 { [%eval 0.22] } 2. Nf3 { [%eval 0.18] } { C40 King's Knight Opening } 2... a6?! { (0.18 → 0.71) Inaccuracy. Nc6 was best. } { [%eval 0.71] } (2... Nc6 3. Bb5 a6) 3. Nxe5 { [%eval 0.6] } { White wins on time. } 1-0
+
+`;
+    const r = importPgn(annotated, 'Learner', 5);
+    expect(r).toMatchObject({ ok: true, needsSide: false, game: { id: 'lichess-abcd1234', colour: 'w', result: '1-0' } });
+    expect(r.ok && pliesOf(r.game.pgn).map((p) => p.san)).toEqual(['e4', 'e5', 'Nf3', 'a6', 'Nxe5']);
+  });
   it.each(['', 'hello', '1. e4 e5 2. Ke3'])('explains a broken PGN: %j', (t) => expect(importPgn(t, 'x', 1).ok).toBe(false));
 });
 

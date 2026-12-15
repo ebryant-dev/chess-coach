@@ -75,7 +75,7 @@ nav button[aria-current] { color: var(--main); box-shadow: inset 0 3px var(--mai
 .status { font-size: 19px; font-weight: 600 } .score { max-height: 160px; overflow: auto; line-height: 2; color: var(--soft) }
 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0 0 }
 dt { font-weight: 600 } dd { margin: 0 } dt + dd { font-size: 38px; line-height: 1.15; font-weight: 700 }
-.list, .themes { list-style: none; margin: 0 0 16px; padding: 0 } .list li, .themes li { border-top: 1px solid var(--line) }
+.list, .themes { list-style: none; margin: 0 0 16px; padding: 0 } .screen > .list, .screen > .themes { padding: 0 16px } .list li, .themes li { border-top: 1px solid var(--line) }
 .list button, .themes button { width: 100%; border: 0; border-radius: 0; padding: 10px 0; text-align: start; display: grid; font-weight: 400 }
 
 .graph { width: 100%; height: 76px; display: block; background: var(--field); border-radius: 8px; cursor: pointer }

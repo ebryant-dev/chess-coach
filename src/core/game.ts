@@ -108,7 +108,7 @@ export type ImportResult =
 
 /** Same Game, same id: a Lichess link if there is one, otherwise the moves and players. */
 function importId(h: Record<string, string>, moves: string): string {
-  const link = /lichess\.org\/(\w{8})/.exec(`${h.Site ?? ''} ${h.GameId ? `lichess.org/${h.GameId}` : ''}`);
+  const link = /lichess\.org\/(?:game\/)?(\w{8})/.exec(`${h.Site ?? ''} ${h.GameId ? `lichess.org/${h.GameId}` : ''}`);
   if (link) return `lichess-${link[1]}`;
   let hash = 5381;
   for (const c of [h.White, h.Black, h.UTCDate ?? h.Date, h.UTCTime, moves].join('|')) {
@@ -119,10 +119,20 @@ function importId(h: Record<string, string>, moves: string): string {
 
 const rating = (s?: string) => { const n = Number(s); return Number.isInteger(n) && n > 0 ? n : undefined; };
 
+/**
+ * Drops what a Review doesn't need and the parser may reject: text before the
+ * headers, and comments. Lichess's annotated PGN puts two comments in a row.
+ */
+function tidyPgn(text: string): string {
+  const start = text.search(/\[\w+ "/), pgn = text.slice(Math.max(start, 0)).trim();
+  const headers = /^(?:\[\w+ "(?:[^"\\]|\\.)*"\]\s*)*/.exec(pgn)![0];
+  return `${headers.trim()}\n\n${pgn.slice(headers.length).replace(/\{[^}]*\}/g, ' ')}`.trim();
+}
+
 export function importPgn(text: string, lichessName: string | undefined, now: number): ImportResult {
   const chess = new Chess();
   try {
-    chess.loadPgn(text.trim());
+    chess.loadPgn(tidyPgn(text));
   } catch {
     return { ok: false, error: "That PGN doesn't read as a complete game. Copy it again from Lichess and paste the whole thing." };
   }
