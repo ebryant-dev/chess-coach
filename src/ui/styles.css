@@ -87,6 +87,7 @@ dt { font-weight: 600 } dd { margin: 0 } dt + dd { font-size: 38px; line-height:
 .best, .moves .best b { color: var(--best) } .good, .moves .good b { color: var(--good) } .inaccuracy, .moves .inaccuracy b { color: var(--inaccuracy) } .mistake, .moves .mistake b { color: var(--mistake) } .blunder, .moves .blunder b { color: var(--blunder) }
 .moves button { color: var(--ink) }
 .verdict { font-size: 18px }
+.tips { list-style: none; margin: 0 0 12px; padding: 12px 14px; background: var(--field); border-radius: 12px; display: grid; gap: 10px } .tips [aria-pressed=true] { color: var(--main) }
 .coach { background: var(--field); border-radius: 12px; padding: 14px; margin-bottom: 12px } .coach > :last-child { margin-bottom: 0 }
 .question { font-size: 19px; font-weight: 600 } .summary { font-weight: 600 } .asked { font-weight: 600; margin: 12px 0 4px }
 .claims { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px }

@@ -107,7 +107,11 @@ export interface Settings {
   rung?: number;
 }
 
+export interface Suggestion { uci: string; score: Score }
+
 export interface Engine {
   analyse(fen: string, opts?: { deep?: boolean }): Promise<Analysis>;
   play(fen: string, rung: number): Promise<string>;
+  /** The strongest moves, best first. Leaves out any that Lichess's scale would flag next to the best. */
+  suggest(fen: string): Promise<Suggestion[]>;
 }

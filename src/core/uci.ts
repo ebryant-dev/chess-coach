@@ -1,7 +1,8 @@
 import { Chess } from 'chess.js';
 import { uciOf } from './game.ts';
+import { THRESHOLDS, lossOf } from './classifier.ts';
 import { rungOf } from './ladder.ts';
-import type { Analysis, Engine, Score } from './types.ts';
+import type { Analysis, Engine, Score, Suggestion } from './types.ts';
 
 /** How UCI text reaches Stockfish: a Web Worker in the page, a process in tools. */
 export interface Transport {
@@ -12,6 +13,8 @@ export interface Transport {
 
 const QUICK = 'go depth 16 movetime 1000';
 const DEEP = 'go depth 24 movetime 8000';
+const FULL_STRENGTH = ['setoption name UCI_LimitStrength value false', 'setoption name Skill Level value 20'];
+const SUGGESTIONS = 3;
 const START_TIMEOUT = 30_000;
 const SEARCH_TIMEOUT = 30_000;
 
@@ -60,10 +63,20 @@ export class UciEngine implements Engine {
 
   async analyse(fen: string, opts: { deep?: boolean } = {}): Promise<Analysis> {
     const lines = await this.enqueue([
-      'setoption name UCI_LimitStrength value false', 'setoption name Skill Level value 20',
+      ...FULL_STRENGTH, 'setoption name MultiPV value 1',
       `position fen ${fen}`, opts.deep ? DEEP : QUICK,
     ]);
     return parseSearch(lines, fen.split(' ')[1] === 'b');
+  }
+
+  async suggest(fen: string): Promise<Suggestion[]> {
+    const lines = await this.enqueue([...FULL_STRENGTH, `setoption name MultiPV value ${SUGGESTIONS}`, `position fen ${fen}`, QUICK]);
+    const black = fen.split(' ')[1] === 'b', side = black ? 'b' : 'w';
+    const found = Array.from({ length: SUGGESTIONS }, (_, i) => {
+      const { score, line } = parseSearch(lines.filter((l) => l.includes(` multipv ${i + 1} `)), black);
+      return line[0] ? { uci: line[0], score } : null;
+    }).filter((s) => s !== null);
+    return found.filter((s) => lossOf(found[0].score, s.score, side) < THRESHOLDS.inaccuracy);
   }
 
   async play(fen: string, rating: number): Promise<string> {
@@ -73,7 +86,7 @@ export class UciEngine implements Engine {
       return uciOf(moves[Math.floor(this.random() * moves.length)]);
     }
     const lines = await this.enqueue([
-      'setoption name UCI_LimitStrength value true', `setoption name UCI_Elo value ${rung.elo}`,
+      'setoption name MultiPV value 1', 'setoption name UCI_LimitStrength value true', `setoption name UCI_Elo value ${rung.elo}`,
       `position fen ${fen}`, 'go movetime 500',
     ]);
     return lines.at(-1)!.split(' ')[1];

@@ -26,6 +26,10 @@ _Avoid_: Grade, rating (for moves)
 Any move classified as Inaccuracy, Mistake or Blunder; the specific label is its Classification.
 _Avoid_: Error, bad move
 
+**Practice game**:
+A game continued from a Drill against the engine, with takebacks and recommended moves; it isn't saved and never counts toward a rating.
+_Avoid_: Free play, sandbox
+
 ### Coaching
 
 **Coach**:

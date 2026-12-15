@@ -82,6 +82,7 @@ v1 is a Claude artifact used on my iPhone (and on desktop when convenient). A na
 47. As a learner, I want a short Explanation after each Drill, so that the lesson is reinforced.
 48. As a learner, I want to filter Drills by Theme, so that I can focus on one weakness.
 49. As a learner, I want to see which Game a Drill came from, so that I remember the context.
+49a. As a learner, I want to keep playing from a Drill as a **Practice game**, with takebacks and recommended moves on request, so that I learn how to use the advantage I found.
 
 ### Ratings
 50. As a learner, I want a ladder rating computed from my rated ladder games, so that I can track progress inside the app.

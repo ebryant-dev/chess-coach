@@ -38,18 +38,24 @@ export function finalScore(fen: string): Score | null {
   return null;
 }
 
+const verbosePlies = (chess: Chess): Ply[] => chess.history({ verbose: true }).map((m, i) => ({
+  ply: i + 1, colour: m.color, san: m.san, uci: uciOf(m), fenBefore: m.before, fenAfter: m.after,
+}));
+
 export function pliesOf(pgn: string): Ply[] {
   const chess = new Chess();
   chess.loadPgn(pgn);
-  return chess.history({ verbose: true }).map((m, i) => ({
-    ply: i + 1, colour: m.color, san: m.san, uci: uciOf(m), fenBefore: m.before, fenAfter: m.after,
-  }));
+  return verbosePlies(chess);
 }
 
 /** A live game: legal moves only, with its result worked out from the board. */
 export class LiveGame {
   private chess = new Chess();
-  constructor(pgn = '') { if (pgn) this.chess.loadPgn(pgn); }
+  constructor(pgn = '', fen = START_FEN) {
+    if (pgn) this.chess.loadPgn(pgn);
+    else if (fen !== START_FEN) this.chess.load(fen);
+  }
+  get plies() { return verbosePlies(this.chess); }
   get fen() { return this.chess.fen(); }
   get turn(): Colour { return this.chess.turn(); }
   get pgn() { return this.chess.pgn(); }

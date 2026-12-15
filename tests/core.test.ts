@@ -72,6 +72,13 @@ describe('Game model', () => {
     expect(g.fen).toBe(START_FEN);
     expect(g.takeBack('w')).toBe(false);
   });
+  it('plays on from a position and takes back to it', () => {
+    const fen = 'r1bqk1nr/2pp1p2/p1nb3p/1p2p1p1/2BPP3/2N1BN2/PPPQ1PPP/R3K2R w KQkq - 0 8', g = new LiveGame('', fen);
+    g.move('d4e5'); g.move('c6e5');
+    expect(g.plies.map((p) => p.san)).toEqual(['dxe5', 'Nxe5']);
+    expect(g.takeBack('w')).toBe(true);
+    expect(g.fen).toBe(fen);
+  });
   it('does not take back when only the engine has moved', () => {
     const g = new LiveGame(); g.move('e2e4');
     expect(g.takeBack('b')).toBe(false);
@@ -275,6 +282,21 @@ describe('Engine protocol', () => {
     await Promise.all([e.analyse(START_FEN), e.play(START_FEN, 1500)]);
     expect(sent.filter((c) => c.startsWith('go'))).toHaveLength(2);
     expect(sent.at(-3)).toContain('UCI_Elo value 1500');
+  });
+  it('suggests the strongest moves and leaves out poor ones', async () => {
+    let say = (_: string) => {}; const sent: string[] = [];
+    const e = new UciEngine({
+      send: (c) => {
+        sent.push(c);
+        if (c === 'uci') queueMicrotask(() => say('uciok'));
+        if (c.startsWith('go')) queueMicrotask(() => ['info depth 9 multipv 1 score cp 60 pv e7e5', 'info depth 9 multipv 2 score cp 40 pv c7c5', 'info depth 9 multipv 3 score cp -300 pv g7g5', 'bestmove e7e5'].forEach((l) => say(l)));
+      },
+      onLine: (l) => { say = l; }, onError: () => {},
+    });
+    const black = tryMove(START_FEN, 'e2e4')!.fen;
+    expect(await e.suggest(black)).toEqual([{ uci: 'e7e5', score: { cp: -60 } }, { uci: 'c7c5', score: { cp: -40 } }]);
+    await e.analyse(black);
+    expect(sent.filter((c) => c.includes('MultiPV')).at(-1)).toBe('setoption name MultiPV value 1');
   });
   it('reports an engine that cannot start', async () => {
     let boom = (_: string) => {};

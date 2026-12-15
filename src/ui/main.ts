@@ -13,7 +13,7 @@ import { Board } from './board.ts';
 import { coachPanel } from './coachPanel.ts';
 import { indexMoves } from '../core/notation.ts';
 import { h, notated } from './dom.ts';
-import { newGame, playScreen } from './playScreen.ts';
+import { newGame, playScreen, practiceGame } from './playScreen.ts';
 import { MARK, reviewScreen } from './reviewScreen.ts';
 
 const main = document.getElementById('app')!, nav = document.getElementById('nav')!;
@@ -138,6 +138,8 @@ function drills(only?: Theme) {
     const one = (d: Drill, practice = false): HTMLElement[] => {
       const side = d.fen.split(' ')[1] as Colour, g = app.data.games.get(d.gameId), board = new Board();
       const say = h('p', { class: 'status', 'aria-live': 'polite' }, `${side === 'w' ? 'White' : 'Black'} to move. Find the best move.`), after = h('div');
+      // After a miss, play resumes from the Drill itself, so the better move can be tried.
+      const keepPlaying = (first?: string) => show('drills', (s) => playScreen(app, practiceGame(side, g?.rung ?? app.settings.rung ?? FIRST_RUNG), s, () => drills(only), { fen: d.fen, first }));
       const setup = () => board.set({ fen: d.fen, side, onMove: attempt });
       async function attempt(uci: string) {
         const played = tryMove(d.fen, uci);
@@ -153,9 +155,10 @@ function drills(only?: Theme) {
           say.replaceChildren(notated(verdict, indexMoves([{ fen: d.fen, line: [] }]), (s) => board.show(s)));
           if (!ok) board.set({ fen: d.fen, side, arrows: [{ from: d.best.slice(0, 2), to: d.best.slice(2, 4), kind: 'best' }] });
           const move = app.data.reviews.get(d.gameId)?.moves[d.ply - 1];
-          after.replaceChildren(h('div', { class: 'row' },
+          after.replaceChildren(h('div', { class: 'row wrap' },
             h('button', { type: 'button', class: ok ? '' : 'main', onclick: () => body.replaceChildren(...one(d, true)) }, 'Try again'),
-            h('button', { type: 'button', class: ok ? 'main' : '', onclick: next }, queue.length ? 'Next Drill' : practice ? 'All Drills' : 'Finish')),
+            h('button', { type: 'button', class: ok ? 'main' : '', onclick: next }, queue.length ? 'Next Drill' : practice ? 'All Drills' : 'Finish'),
+            h('button', { type: 'button', onclick: () => keepPlaying(ok ? uci : undefined) }, 'Keep playing')),
             ...(move ? [h('p', { class: 'quiet' }, notated(`In the game you played ${move.san}.`, indexMoves([{ fen: d.fen, line: [] }]), (s) => board.show(s))), coachPanel(app, d.id, move, () => {}, (s) => board.show(s))] : []));
         } catch (e) { if (!signal.aborted) { setup(); say.textContent = (e as Error).message; } }
       }
