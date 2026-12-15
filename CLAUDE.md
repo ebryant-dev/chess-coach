@@ -8,7 +8,13 @@ A personal chess-learning app: Stockfish (WASM) is the source of truth on positi
 ## Read before working
 - `docs/PRD.md`: v1 scope, modules, milestones (v1.0 core loop, v1.1 mid-game coaching and Lessons)
 - `CONTEXT.md`: glossary. Use its terms exactly in code, UI copy and docs; call out any conflict.
-- `docs/adr/`: decisions (created when the first one is needed)
+- `docs/adr/`: decisions
+
+## Working here
+- `npm test` and `npm run build` before every commit. Tests go through module interfaces (`tests/core.test.ts`).
+- `src/core/` stays free of browser and Claude code; it has to move to iOS unchanged.
+- Local preview is the `chess-coach` server in the workspace's `.claude/launch.json`. It serves `dist/`, so build first. The Coach and cloud storage only exist in the artifact.
+- To release, republish the three files in `dist/` to the artifact "Chess Coach" with the same paths. It needs the `db`, `user` and `sample` capabilities.
 
 ## Rules
 - The Coach is the only module that talks to an AI model; keep it behind its provider interface.
