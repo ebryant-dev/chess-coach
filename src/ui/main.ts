@@ -1,6 +1,6 @@
 import './styles.css';
 import { Coach } from '../core/coach.ts';
-import { dueDrills, passes, schedule } from '../core/drills.ts';
+import { dueDrills, isDue, passes, schedule } from '../core/drills.ts';
 import { asSide, importPgn, tryMove } from '../core/game.ts';
 import { FIRST_RUNG, LADDER, promotion, rungLabel, won } from '../core/ladder.ts';
 import { ladderRating, lichessTrend } from '../core/ratings.ts';
@@ -49,7 +49,7 @@ function home() {
     rung.value = String(up?.rating ?? current);
     const side = h('select', { id: 'side' }, h('option', { value: 'random' }, 'Random'), h('option', { value: 'w' }, 'White'), h('option', { value: 'b' }, 'Black'));
     const begin = () => openPlay(newGame(app, Number(rung.value), side.value === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (side.value as Colour)));
-    const ladder = ladderRating(all), trend = lichessTrend(all), due = app.drills.filter((d) => d.due <= Date.now()).length;
+    const ladder = ladderRating(all), trend = lichessTrend(all), due = app.drills.filter((d) => isDue(d, Date.now())).length;
     const preview = new Board();
     const shown = open ?? all[0];
     const lastPosition = shown?.pgn ? app.data.reviews.get(shown.id)?.moves.at(-1)?.fenAfter : undefined;
@@ -70,7 +70,7 @@ function home() {
         h('h2', {}, 'Work on'),
         app.themes.length ? h('ol', { class: 'themes' }, ...app.themes.slice(0, 3).map((t) => h('li', {}, h('button', { type: 'button', onclick: () => theme(t.theme) }, h('b', {}, t.theme), h('span', { class: 'quiet' }, `${t.recent} in the last 30 days, ${t.previous} in the 30 before`)))))
           : h('p', { class: 'quiet' }, 'Your most common Themes show up here once the Coach has explained some Mistakes.'),
-        h('button', { type: 'button', onclick: () => drills() }, due ? `Practice ${Math.min(due, 5)} Drill${due > 1 ? 's' : ''}` : 'No Drills due today')));
+        h('button', { type: 'button', onclick: () => drills() }, due ? `Practice ${Math.min(due, 5)} Drill${due > 1 ? 's' : ''}` : 'See all Drills')));
   });
 }
 
@@ -119,15 +119,23 @@ function drills(only?: Theme) {
     const next = () => {
       const d = queue.shift();
       if (!d) {
-        const later = app.drills.filter((x) => x.due > Date.now()).sort((a, b) => a.due - b.due)[0];
+        const list = app.drills.filter((x) => !only || x.theme === only).sort((a, b) => a.due - b.due);
         body.replaceChildren(h('div', { class: 'wide' }, h('h1', {}, 'Drills'), used.length > 0 && h('label', {}, 'Theme', filter),
-          h('p', {}, count ? `Done: ${count} Drill${count > 1 ? 's' : ''}.` : app.drills.length ? 'Nothing is due right now.' : 'Your Mistakes and Blunders become Drills after each Review.'),
-          later && h('p', { class: 'quiet' }, `Next one is due ${new Date(later.due).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`)));
+          h('p', {}, count ? `Done: ${count} Drill${count > 1 ? 's' : ''}.` : app.drills.length ? 'Nothing is due today. You can still practice any Drill; that leaves its schedule alone.' : 'Your Mistakes and Blunders become Drills after each Review.'),
+          h('ul', { class: 'list' }, ...list.map((x) => {
+            const g = app.data.games.get(x.gameId), last = x.history.at(-1);
+            return h('li', {}, h('button', { type: 'button', onclick: () => body.replaceChildren(...one(x, true)) },
+              h('b', {}, `Move ${Math.ceil(x.ply / 2)}${g ? ` against ${g.opponent}` : ''}`),
+              h('span', { class: 'quiet' }, [x.theme, last ? (last.passed ? 'Solved last time' : 'Missed last time') : 'Not tried yet', isDue(x, Date.now()) ? 'due today' : `due ${day(x.due)}`].filter(Boolean).join(' · '))));
+          })),
+          list.length > 0 && h('p', { class: 'quiet' }, 'Drills come from your own games. Play or import another game to get more.')));
         return;
       }
       body.replaceChildren(...one(d));
     };
-    const one = (d: Drill): HTMLElement[] => {
+    const day = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    /** Practice is a repeat outside the schedule: it never changes when a Drill is due. */
+    const one = (d: Drill, practice = false): HTMLElement[] => {
       const side = d.fen.split(' ')[1] as Colour, g = app.data.games.get(d.gameId), board = new Board();
       const say = h('p', { class: 'status', 'aria-live': 'polite' }, `${side === 'w' ? 'White' : 'Black'} to move. Find the best move.`), after = h('div');
       const setup = () => board.set({ fen: d.fen, side, onMove: attempt });
@@ -139,18 +147,20 @@ function drills(only?: Theme) {
         try {
           const ok = uci === d.best || passes((await analysePosition(app.engine, d.fen)).score, (await analysePosition(app.engine, played.fen)).score, side);
           if (signal.aborted) return;
-          app.save('drills', schedule(app.data.drills.get(d.id) ?? d, ok, Date.now()));
+          if (!practice) app.save('drills', schedule(app.data.drills.get(d.id) ?? d, ok, Date.now()));
           const best = tryMove(d.fen, d.best)?.san;
-          const verdict = ok ? `Yes, ${played.san} works.${uci === d.best ? '' : ` The engine's first choice was ${best}.`}` : `${played.san} isn't it. The better move was ${best}. This one comes back tomorrow.`;
+          const verdict = ok ? `Yes, ${played.san} works.${uci === d.best ? '' : ` The engine's first choice was ${best}.`}` : `${played.san} isn't it. The better move was ${best}.${practice ? '' : ' This one comes back tomorrow.'}`;
           say.replaceChildren(notated(verdict, indexMoves([{ fen: d.fen, line: [] }]), (s) => board.show(s)));
           if (!ok) board.set({ fen: d.fen, side, arrows: [{ from: d.best.slice(0, 2), to: d.best.slice(2, 4), kind: 'best' }] });
           const move = app.data.reviews.get(d.gameId)?.moves[d.ply - 1];
-          after.replaceChildren(h('button', { type: 'button', class: 'main', onclick: next }, queue.length ? 'Next Drill' : 'Finish'),
+          after.replaceChildren(h('div', { class: 'row' },
+            h('button', { type: 'button', class: ok ? '' : 'main', onclick: () => body.replaceChildren(...one(d, true)) }, 'Try again'),
+            h('button', { type: 'button', class: ok ? 'main' : '', onclick: next }, queue.length ? 'Next Drill' : practice ? 'All Drills' : 'Finish')),
             ...(move ? [h('p', { class: 'quiet' }, notated(`In the game you played ${move.san}.`, indexMoves([{ fen: d.fen, line: [] }]), (s) => board.show(s))), coachPanel(app, d.id, move, () => {}, (s) => board.show(s))] : []));
         } catch (e) { if (!signal.aborted) { setup(); say.textContent = (e as Error).message; } }
       }
       setup();
-      return [h('div', {}, board.el), h('div', {}, h('h1', {}, `Drill ${count - queue.length} of ${count}`), say, after,
+      return [h('div', {}, board.el), h('div', {}, h('h1', {}, practice ? 'Practice Drill' : `Drill ${count - queue.length} of ${count}`), say, after,
         g && h('p', { class: 'quiet' }, `From your game against ${g.opponent}, ${g.date}, move ${Math.ceil(d.ply / 2)}. `, h('button', { type: 'button', class: 'link', onclick: () => openReview(g, d.ply) }, 'Open the game')),
         used.length > 0 && h('label', {}, 'Theme', filter))];
     };

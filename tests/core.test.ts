@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { classify, moveAccuracy, winningChances } from '../src/core/classifier.ts';
 import { Coach, engineFacts, parseClaims } from '../src/core/coach.ts';
-import { DAY, drillFrom, dueDrills, passes, schedule } from '../src/core/drills.ts';
+import { DAY, drillFrom, dueDrills, isDue, passes, schedule } from '../src/core/drills.ts';
 import { START_FEN, LiveGame, asSide, importPgn, pliesOf, tryMove } from '../src/core/game.ts';
 import { indexFor, indexMoves, readNotation } from '../src/core/notation.ts';
 import { promotion } from '../src/core/ladder.ts';
@@ -170,7 +170,12 @@ describe('Drills', () => {
     expect(passes({ cp: -300 }, { cp: -290 }, 'b')).toBe(true);
   });
   it('skips inaccuracies', () => expect(drillFrom('g', { ...move, classification: 'inaccuracy' }, 0)).toBeNull());
-  it('lists only due Drills', () => expect(dueDrills([d, { ...d, due: 10 }], 5)).toEqual([d]));
+  it('lists only due Drills', () => expect(dueDrills([d, { ...d, due: 3 * DAY }], 5)).toEqual([d]));
+  it('brings an evening miss back the next morning, not the same night', () => {
+    const evening = new Date(2026, 11, 14, 19, 42).getTime(), miss = schedule(d, false, evening);
+    expect(isDue(miss, new Date(2026, 11, 14, 23, 50).getTime())).toBe(false);
+    expect(isDue(miss, new Date(2026, 11, 15, 7, 0).getTime())).toBe(true);
+  });
 });
 
 describe('Themes', () => {

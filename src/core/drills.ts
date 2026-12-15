@@ -27,6 +27,11 @@ export function schedule(d: Drill, passed: boolean, now: number): Drill {
   return { ...d, ease, streak, intervalDays, due: now + intervalDays * DAY, history: [...d.history, { at: now, passed }].slice(-50) };
 }
 
+/** Due from the start of its day, so a Drill missed in the evening is ready the next morning. */
+export function isDue(d: Drill, now: number): boolean {
+  return d.due <= new Date(now).setHours(23, 59, 59, 999);
+}
+
 export function dueDrills(all: Drill[], now: number, theme?: string): Drill[] {
-  return all.filter((d) => d.due <= now && (!theme || d.theme === theme)).sort((a, b) => a.due - b.due).slice(0, DAILY_SET);
+  return all.filter((d) => isDue(d, now) && (!theme || d.theme === theme)).sort((a, b) => a.due - b.due).slice(0, DAILY_SET);
 }
